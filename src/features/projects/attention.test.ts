@@ -6,7 +6,7 @@ import { SYNTHETIC_DOSSIER, SYNTHETIC_DOSSIER_NAME } from './import/fixtures'
 import { applyImport, planImport, type ImportDecisions } from './import/plan'
 import { readDossierFile } from './import/readers'
 import { emptyProjectsData } from './store/session'
-import { attention, BLOCK_SUMMARY_TEXT, causeText, cycleWeek, explain, projectAttention, situationText, waitersOf } from './ui/attention'
+import { attention, BLOCK_SUMMARY_TEXT, blockSummary, causeText, cycleWeek, explain, projectAttention, situationText, waitersOf } from './ui/attention'
 
 /* E1 · Orientation, on SYNTHETIC data only (import/fixtures.ts). */
 
@@ -194,5 +194,39 @@ describe('E1 · correcciones F01–F03 (dictamen Codex sobre 4f12467)', () => {
     const tasksOnly = projectAttention(fresh, fresh.projects[0])
     expect(tasksOnly.blockedBy).toBe('tareas')
     expect(BLOCK_SUMMARY_TEXT.tareas).toBe('Esperan a otras tareas. Se liberan al terminar lo anterior.')
+  })
+
+  it('F03 · «A o confirmar Permiso»: finishing A is one way out, never said as a must', async () => {
+    const alternative: Requirement[] = [
+      { id: 'r1', literal: 'HUE-01 o Permiso', kind: 'alternativa', mode: 'alguna', options: [...onTasks('HUE-01'), onCondition('Permiso')] },
+    ]
+    let data = withRequirements(only(await imported(), 'HUE-01', 'HUE-02'), 'HUE-02', alternative)
+    data = { ...data, tasks: data.tasks.map((t) => (t.id === id('HUE-02') ? { ...t, dependsOn: [] } : t)) }
+    // A (HUE-01) pending, Permiso not confirmed: blocked, and every sentence keeps the alternative.
+    const why = explain(data, task(data, 'HUE-02'))
+    expect(why.stage).toBe('bloqueada')
+    expect(why.causes.map(causeText)).toEqual(['Espera a que se cumpla una de estas: «Comprobar la llave de paso» (HUE-01) o que se confirme «Permiso».'])
+    const p = projectAttention(data, data.projects[0])
+    expect(p.blockedBy).toBe('varias')
+    expect(BLOCK_SUMMARY_TEXT[p.blockedBy!]).not.toMatch(/Esperan a otras tareas|terminar lo anterior/)
+    expect(blockSummary([why.causes])).toBe('varias')
+    // Without HUE-01 in the way (no other task open), the project sentence does not say «esperan a otras» either.
+    const alone = { ...data, tasks: data.tasks.map((t) => (t.id === id('HUE-01') ? { ...t, requirements: [] } : t)) }
+    expect(situationText(projectAttention(alone, alone.projects[0]))).not.toMatch(/esperan a otras/)
+    // Confirming only Permiso makes the task ready, with A still pending. The engine is unchanged.
+    data = setCondition(data, id('HUE-02'), 'r1', 1, 'cumplida', ctx())
+    expect(readinessOf(data, task(data, 'HUE-01'))).not.toBe('lista')
+    expect(readinessOf(data, task(data, 'HUE-02'))).toBe('lista')
+    expect(refs(projectAttention(data, data.projects[0]).ready)).toContain('HUE-02')
+  })
+
+  it('F03 · alternatives that are all tasks still say «esperan a otras tareas»', async () => {
+    let data = withRequirements(only(await imported(), 'HUE-01', 'HUE-02', 'HUE-03'), 'HUE-02', [
+      { id: 'r1', literal: 'HUE-01 o HUE-03', kind: 'alternativa', mode: 'alguna', options: onTasks('HUE-01', 'HUE-03') },
+    ])
+    data = { ...data, tasks: data.tasks.map((t) => (t.id === id('HUE-02') ? { ...t, dependsOn: [] } : t)) }
+    const why = explain(data, task(data, 'HUE-02'))
+    expect(why.stage).toBe('bloqueada')
+    expect(blockSummary([why.causes])).toBe('tareas')
   })
 })

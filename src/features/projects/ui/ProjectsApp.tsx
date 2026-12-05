@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { isStandalone } from '../../../pwa/standalone'
 import { ExportView } from './ExportView'
 import { ImportView, type SyntheticDossier } from './ImportView'
+import { MapView } from './MapView'
 import { Overview } from './Overview'
 import { Banner, RowLink } from './parts'
 import { ProjectView } from './ProjectView'
+import { ReadingView } from './ReadingView'
 import { TaskView } from './TaskView'
 import { NewProjectView } from './NewProjectView'
 import { RestoreView } from './RestoreView'
@@ -21,6 +23,8 @@ import { WriteProvider } from './write'
  *   #/                 PROYECTOS
  *   #/proyecto/<id>    PROYECTO
  *   #/tarea/<id>       TAREA
+ *   #/mapa/<id>        MAPA DEL PROYECTO (P90-1, solo lectura)
+ *   #/ficha/<id>       FICHA DE LECTURA de una tarea (P90-1, solo lectura)
  *   #/importar  #/exportar  #/prueba-iphone
  *   #/semana           REVISIÓN SEMANAL (P4b)
  *   #/nuevo-proyecto   NUEVO PROYECTO (P4b)
@@ -32,6 +36,8 @@ type Route =
   | { kind: 'inicio' }
   | { kind: 'proyecto'; id: string }
   | { kind: 'tarea'; id: string }
+  | { kind: 'mapa'; id: string }
+  | { kind: 'ficha'; id: string }
   | { kind: 'importar' }
   | { kind: 'exportar' }
   | { kind: 'prueba' }
@@ -44,6 +50,8 @@ export function parseRoute(hash: string): Route {
   const [, a, b] = hash.replace(/^#/, '').split('/')
   if (a === 'proyecto' && b) return { kind: 'proyecto', id: decodeURIComponent(b) }
   if (a === 'tarea' && b) return { kind: 'tarea', id: decodeURIComponent(b) }
+  if (a === 'mapa' && b) return { kind: 'mapa', id: decodeURIComponent(b) }
+  if (a === 'ficha' && b) return { kind: 'ficha', id: decodeURIComponent(b) }
   if (a === 'importar') return { kind: 'importar' }
   if (a === 'exportar') return { kind: 'exportar' }
   if (a === 'prueba-iphone') return { kind: 'prueba' }
@@ -131,6 +139,8 @@ export function ProjectsApp({ embedded = false, test }: { embedded?: boolean; te
   else if (route.kind === 'importar') body = <ImportView p={p} {...(test && !embedded ? { synthetic: test.synthetic } : {})} />
   else if (route.kind === 'proyecto') body = <ProjectView data={s.data} projectId={route.id} />
   else if (route.kind === 'tarea') body = <TaskView data={s.data} taskId={route.id} />
+  else if (route.kind === 'mapa') body = <MapView data={s.data} projectId={route.id} />
+  else if (route.kind === 'ficha') body = <ReadingView data={s.data} taskId={route.id} />
   else if (route.kind === 'semana') body = <ReviewView data={s.data} />
   else if (route.kind === 'nuevo-proyecto') body = <NewProjectView data={s.data} />
   else

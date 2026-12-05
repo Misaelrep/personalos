@@ -4,6 +4,8 @@ import { Label } from '../../../components/ui/Label'
 import { displayRef } from '../domain/ids'
 import type { ProjectsData, Task } from '../domain/types'
 import { attention, cycleWeek, situationText, type CheckToMake, type WordToClarify } from './attention'
+import { localToday } from './orientacion'
+import { PeriodCard } from './OrientationParts'
 import { Card, Empty, RowLink, Section, StageChip, Title } from './parts'
 
 /**
@@ -15,7 +17,6 @@ import { Card, Empty, RowLink, Section, StageChip, Title } from './parts'
 
 const taskHref = (t: Task) => `#/tarea/${encodeURIComponent(t.id)}`
 const projectHref = (id: string) => `#/proyecto/${encodeURIComponent(id)}`
-const today = () => new Date().toLocaleDateString('sv-SE')
 const tareas = (n: number) => `${n} ${n === 1 ? 'tarea' : 'tareas'}`
 
 /** A block that shows one plain line and opens to the detail. */
@@ -58,9 +59,9 @@ function ByProject<G extends WordToClarify | CheckToMake>({ groups, line }: { gr
   )
 }
 
-export function Overview({ data, embedded = false }: { data: ProjectsData; embedded?: boolean }) {
+export function Overview({ data, embedded = false, today = localToday() }: { data: ProjectsData; embedded?: boolean; today?: string }) {
   const a = attention(data)
-  const week = cycleWeek(data.cycle, today())
+  const week = cycleWeek(data.cycle, today)
   const words = a.words.reduce((n, w) => n + w.tasks.length, 0)
   const checks = new Set(a.checks.flatMap((c) => c.tasks.map((t) => t.id))).size
   const readyIds = new Set(a.ready.map((r) => r.task.id))
@@ -76,6 +77,8 @@ export function Overview({ data, embedded = false }: { data: ProjectsData; embed
       >
         {a.projects.length ? 'Dónde poner tu atención' : 'Aún no hay proyectos'}
       </Title>
+
+      <PeriodCard today={today} cycle={data.cycle} />
 
       {a.projects.length === 0 ? (
         <Empty>{embedded ? 'Crea un proyecto o importa un dossier para empezar.' : 'Importa un dossier para empezar. En esta página de prueba, usa solo el dossier sintético.'}</Empty>

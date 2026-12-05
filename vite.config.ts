@@ -32,9 +32,10 @@ export default defineConfig({
   // producción (comparte almacén con la sección PROYECTOS y ofrece dossiers sintéticos). En local, `vite`
   // la sirve igualmente. Si Vercel no indica el entorno, se excluye.
   // E1 · demo-e1.html: seis proyectos INVENTADOS en memoria, sin almacenamiento. También solo en vistas previas.
+  // P90-1 · demo-p90.html: los mismos proyectos inventados con áreas y resultados de ejemplo. Solo en vistas previas.
   build: {
     rollupOptions: {
-      input: process.env.VERCEL_ENV === 'preview' ? { main: 'index.html', proyectos: 'proyectos.html', demo: 'demo-e1.html' } : undefined,
+      input: process.env.VERCEL_ENV === 'preview' ? { main: 'index.html', proyectos: 'proyectos.html', demo: 'demo-e1.html', demoP90: 'demo-p90.html' } : undefined,
     },
   },
 })

@@ -37,7 +37,7 @@ try {
   check(`production: none of the ${pFiles.length} JavaScript files holds test-only code`, pHits.length === 0, pHits.length ? pHits.join(', ') : pFiles.join(', '))
   check('production: ELYUM still has Recuperar on PROYECTOS', pFiles.some((f) => readFileSync(join(prod, 'assets', f), 'utf8').includes('tus datos de PROYECTOS')))
   // P90-1 · The read-only orientation layer IS part of ELYUM's PROYECTOS (its screens, not its demonstration data).
-  check('production: ELYUM has the P90-1 map, reading card and plan period', ['Mapa del proyecto', 'Qué necesito resolver ahora', 'Plan de 90 días'].every((m) => pFiles.some((f) => readFileSync(join(prod, 'assets', f), 'utf8').includes(m))))
+  check('production: ELYUM has the P90-1 map, reading card and proposed period', ['Mapa del proyecto', 'Qué necesito resolver ahora', 'Periodo propuesto'].every((m) => pFiles.some((f) => readFileSync(join(prod, 'assets', f), 'utf8').includes(m))))
 
   const prev = build('preview')
   check('preview: the test page exists', existsSync(join(prev, 'proyectos.html')))

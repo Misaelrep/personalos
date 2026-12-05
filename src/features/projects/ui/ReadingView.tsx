@@ -3,12 +3,13 @@ import { Inline, plainText } from './inline'
 import { Label } from '../../../components/ui/Label'
 import { displayRef } from '../domain/ids'
 import type { ProjectsData, Task } from '../domain/types'
-import { causeText, type Cause } from './attention'
+import { causeText, type Cause, type Way } from './attention'
 import { APPROVAL_LABEL, CONDITION_LABEL, REQUIREMENT_STATE_LABEL, STAGE_HINT, STAGE_LABEL, VERIFICATION_LABEL, WORK_CLASS_LABEL } from './labels'
 import { mapHref, readingHref } from './MapView'
 import { Card, Empty, Field, Mono, StageChip, Title, TopBar } from './parts'
-import { taskReadingOf } from './orientacion'
+import { fieldProvenance, objectiveProvenance, taskReadingOf, type FieldProvenance } from './orientacion'
 import { Fold, OriginLegend, OriginTag, Question, Said } from './OrientationParts'
+import type { DossierField } from '../import/plan'
 import { taskDetail } from './view'
 
 /**
@@ -52,6 +53,41 @@ function TaskLink({ t }: { t: Task }) {
   )
 }
 
+/** A stored value as one line, for «Original del dossier». */
+function asText(v: unknown): string | undefined {
+  if (v === undefined || v === null) return undefined
+  if (typeof v === 'string') return v.trim() || undefined
+  if (Array.isArray(v)) return v.length ? v.map((x) => asText(x) ?? '').filter(Boolean).join(' · ') || undefined : undefined
+  if (typeof v === 'object' && typeof (v as { literal?: unknown }).literal === 'string') return (v as { literal: string }).literal
+  return String(v)
+}
+
+/**
+ * P90-F02 · When a dossier field no longer holds what the import wrote, the original is shown next to the
+ * current value, never instead of it.
+ */
+function Original({ p, testId = 'reading-original' }: { p: FieldProvenance; testId?: string }) {
+  if (p.origin !== 'cambiado') return null
+  const text = asText(p.original)
+  return (
+    <p className="text-[13px] leading-[1.45] text-ink-3" data-testid={testId}>
+      Original del dossier: {text ? <>«<Inline text={text} />»</> : 'vacío (el dossier no lo indicaba)'}
+    </p>
+  )
+}
+
+/** One way out of an alternative: a task to open (never called a must), a condition to confirm, or an unknown ID. */
+function WayLine({ w }: { w: Way }) {
+  if (w.kind === 'tarea') return <TaskLink t={w.task} />
+  if (w.kind === 'condicion')
+    return (
+      <span>
+        Confirmar «<Inline text={w.literal} />»
+      </span>
+    )
+  return <span>«{w.id}», que no existe en los datos</span>
+}
+
 export function ReadingView({ data, taskId }: { data: ProjectsData; taskId: string }) {
   const r = taskReadingOf(data, taskId)
   const d = taskDetail(data, taskId)
@@ -69,12 +105,34 @@ export function ReadingView({ data, taskId }: { data: ProjectsData; taskId: stri
   const area = t.area?.trim()
   const deliverable = t.deliverable?.trim()
   const next = t.nextAction?.trim()
+  const pv = (f: DossierField) => fieldProvenance(t, f)
+  const objectiveFrom = project ? objectiveProvenance(project) : 'sin-confirmar'
 
   // The action that matches the situation. It only ever leads somewhere: the ficha changes nothing.
+  // P90-F01 · Only a task needed in every case is called «la tarea de la que depende». Alternatives are
+  // listed as such («basta con una»), each one open to consult, and none of them is presented as a must.
+  const blocked = r.stage === 'bloqueada'
+  const alternatives =
+    blocked && r.alternatives.length > 0 ? (
+      <div className="flex flex-col gap-2" data-testid="reading-alternatives">
+        {r.alternatives.map((g, i) => (
+          <div key={i} className="rounded-[14px] border border-[var(--line)] px-3 py-2.5">
+            <p className="text-[13px] text-ink-3">{r.alternatives.length > 1 ? `Alternativas ${i + 1} · basta con una` : 'Alternativas · basta con una'}</p>
+            <ul className="mt-1 flex flex-col gap-1 text-[14px] leading-[1.45] text-ink-2">
+              {g.map((w, j) => (
+                <li key={j} data-testid="reading-way" data-kind={w.kind}>
+                  <WayLine w={w} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    ) : null
   const action =
-    r.stage === 'bloqueada' && r.waitsFor.length > 0 ? (
-      <Action href={readingHref(r.waitsFor[0])} testId="reading-action">
-        Ver {r.waitsFor.length === 1 ? 'la tarea de la que depende' : 'la primera tarea de la que depende'}
+    blocked && r.mustWait.length > 0 ? (
+      <Action href={readingHref(r.mustWait[0])} testId="reading-action">
+        {r.mustWait.length === 1 ? 'Ver la tarea de la que depende' : `Ver la primera de las ${r.mustWait.length} tareas de las que depende`}
       </Action>
     ) : r.stage === 'cerrada' ? null : (
       <Action href={open} testId="reading-action">
@@ -113,21 +171,23 @@ export function ReadingView({ data, taskId }: { data: ProjectsData; taskId: stri
       <Card className="mt-2 px-4 py-5" testId="reading-orientation">
         <Question q="Qué debo hacer" testId="reading-do">
           {deliverable && (
-            <Said origin="dossier">Lo que tiene que quedar: <Inline text={deliverable} /></Said>
+            <Said origin={pv('deliverable').origin} testId="reading-deliverable">Lo que tiene que quedar: <Inline text={deliverable} /></Said>
           )}
           {next ? (
             <Said origin="anotado">Siguiente acción: <Inline text={next} /></Said>
           ) : (
-            <Said origin="por-definir">{deliverable ? 'Los pasos para lograrlo no están escritos.' : 'El dossier solo la nombra: no dice qué debe quedar ni los pasos.'}</Said>
+            <Said origin="por-definir">{deliverable ? 'Los pasos para lograrlo no están escritos.' : 'Solo consta su título: no dice qué debe quedar ni los pasos.'}</Said>
           )}
         </Question>
 
         <Question q="Para qué sirve" testId="reading-why">
           {project && (
-            <Said origin="dossier" testId="reading-context">
+            <p className="text-[15px] leading-[1.5] text-ink" data-testid="reading-context">
               {area ? <>Forma parte del área «<Inline text={area} />» de </> : <>Forma parte de </>}«<Inline text={project.name} />».
-              {objective && <> Objetivo del proyecto: <Inline text={objective} /></>}
-            </Said>
+            </p>
+          )}
+          {project && objective && (
+            <Said origin={objectiveFrom} testId="reading-objective">Objetivo del proyecto: <Inline text={objective} /></Said>
           )}
           {project && !objective && <Said origin="por-definir">El objetivo del proyecto está por definir.</Said>}
           {r.waiters.length > 0 && (
@@ -142,6 +202,7 @@ export function ReadingView({ data, taskId }: { data: ProjectsData; taskId: stri
             <span className="font-medium">{STAGE_LABEL[r.stage]}.</span>{' '}
             {r.causes.length ? r.causes.map((c) => shortCause(c)).join(' ') : `${STAGE_HINT[r.stage]}.`}
           </Said>
+          {alternatives}
           {action}
         </Question>
       </Card>
@@ -149,7 +210,7 @@ export function ReadingView({ data, taskId }: { data: ProjectsData; taskId: stri
       <Fold testId="reading-understand" title="Comprender" hint="Cuándo se da por hecha y qué permite después">
         <Question q="Cuándo se da por hecha">
           {t.acceptance.length ? (
-            <Said origin="dossier">
+            <Said origin={pv('acceptance').origin} testId="reading-acceptance">
               <ul className="flex flex-col gap-1">
                 {t.acceptance.map((a, i) => (
                   <li key={i}><Inline text={a} /></li>
@@ -157,8 +218,9 @@ export function ReadingView({ data, taskId }: { data: ProjectsData; taskId: stri
               </ul>
             </Said>
           ) : (
-            <Said origin="por-definir">El dossier no dice cuándo se da por hecha.</Said>
+            <Said origin="por-definir">No consta cuándo se da por hecha.</Said>
           )}
+          <Original p={pv('acceptance')} />
         </Question>
         <Question q="Qué permite hacer después" testId="reading-after">
           {r.waiters.length ? (
@@ -174,14 +236,25 @@ export function ReadingView({ data, taskId }: { data: ProjectsData; taskId: stri
           )}
         </Question>
         <Question q="Tiempo">
-          {t.estimate?.literal ? <Said origin="dossier">{t.estimate.literal}</Said> : <Said origin="por-definir">El dossier no lo estima.</Said>}
+          {t.estimate?.literal ? <Said origin={pv('estimate').origin}>{t.estimate.literal}</Said> : <Said origin="por-definir">No consta una estimación.</Said>}
+          <Original p={pv('estimate')} />
         </Question>
       </Fold>
 
       <Fold testId="reading-trace" title="Trazabilidad" hint="Estados, dependencias y documentación original">
         <Question q="Estados, por separado" testId="reading-states">
           <Card className="px-4 py-1">
-            <Field label="Estado en el dossier (literal)">«<Inline text={t.status} />»</Field>
+            <Field label="Estado actual">
+              <span className="flex flex-col items-start gap-1" data-testid="reading-status-now">
+                <OriginTag origin={pv('status').origin} />
+                <span>«<Inline text={t.status} />»</span>
+              </span>
+            </Field>
+            <Field label="Estado al importar (dossier)" missing={t.origin ? 'No consta: la importación no guardó una copia' : 'No aplica: creada en ELYUM'}>
+              {pv('status').knowsOriginal ? (
+                <span data-testid="reading-status-original">«<Inline text={asText(t.origin?.snapshot?.status) ?? ''} />»</span>
+              ) : undefined}
+            </Field>
             <Field label="Ejecutada">
               {d.track.executed.state === 'si' ? 'Sí' : d.track.executed.state === 'sin-decidir' ? 'Sin dato: el estado no está aclarado' : `No (${WORK_CLASS_LABEL[d.track.executed.workClass!]})`}
             </Field>
@@ -192,7 +265,7 @@ export function ReadingView({ data, taskId }: { data: ProjectsData; taskId: stri
         </Question>
         <Question q="Dependencias" testId="reading-deps">
           {!t.requirements?.length && !t.dependsOn.length ? (
-            <Said origin="dossier">Sin requisitos.</Said>
+            <Said origin={pv('requirements').origin}>Sin requisitos.</Said>
           ) : (
             <div className="flex flex-col gap-2">
               {(t.requirements ?? []).map((req) => {
@@ -238,11 +311,25 @@ export function ReadingView({ data, taskId }: { data: ProjectsData; taskId: stri
         <Question q="Documentación original" testId="reading-docs">
           <Card className="px-4 py-1">
             <Field label="ID">{displayRef(t) ? <Mono>{displayRef(t)}</Mono> : undefined}</Field>
-            <Field label="Título">«<Inline text={t.title} />»</Field>
-            <Field label="Área" missing="El dossier no la indica">{area ? <Inline text={area} /> : undefined}</Field>
-            <Field label="Entregable" missing="El dossier no lo indica">{deliverable ? <Inline text={deliverable} /> : undefined}</Field>
-            <Field label="Agente posible" missing="El dossier no lo indica">{t.delegation?.literal ? <Inline text={t.delegation.literal} /> : undefined}</Field>
-            <Field label="Fuentes citadas" missing="Ninguna">{t.sourceRefs?.literal ? <Inline text={t.sourceRefs.literal} /> : undefined}</Field>
+            {(
+              [
+                ['title', 'Título', t.title],
+                ['area', 'Área', area],
+                ['deliverable', 'Entregable', deliverable],
+                ['delegation', 'Agente posible', t.delegation?.literal],
+                ['sourceRefs', 'Fuentes citadas', t.sourceRefs?.literal],
+              ] as const
+            ).map(([f, label, value]) => (
+              <Field key={f} label={label} missing="No consta">
+                {value ? (
+                  <span className="flex flex-col items-start gap-1" data-testid={`reading-doc-${f}`}>
+                    <OriginTag origin={pv(f).origin} />
+                    <span>«<Inline text={value} />»</span>
+                    <Original p={pv(f)} />
+                  </span>
+                ) : undefined}
+              </Field>
+            ))}
             <Field label="Procedencia">{t.origin ? `${t.origin.dossier}${t.origin.location ? ` · ${t.origin.location}` : ''}` : 'Creada en ELYUM'}</Field>
           </Card>
         </Question>

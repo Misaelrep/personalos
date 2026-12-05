@@ -1,11 +1,14 @@
 import type { ProjectsData } from '../domain/types'
+import { currentValues } from '../import/plan'
 import DEMO from './demo-sintetica.json'
 
 /**
  * P90-1 · The E1 demonstration data (six INVENTED projects) plus what the map needs to show
  * something: invented areas, expected results and a few deliverables on the first three projects.
- * The other three keep none, so the demonstration also shows «Por definir». Pure: returns a copy,
- * the imported JSON is never changed.
+ * The other three keep none, so the demonstration also shows «Por definir». Each task also gets the
+ * snapshot an import records (P90-F02: provenance by field), and one criterion is then changed, as if
+ * edited later, so the ficha shows «Cambiado en ELYUM» next to the original. Pure: returns a copy, the
+ * imported JSON is never changed.
  */
 
 const HUERTO = 'new:c4e0055b-ba08-460b-b3b4-8d46f427e878'
@@ -46,5 +49,10 @@ export function demoP90(): ProjectsData {
     if (area) t.area = area[3]
     if (DELIVERABLES[t.sourceId!]) t.deliverable = DELIVERABLES[t.sourceId!]
   }
+  // What an import records, so each field's provenance can be shown.
+  for (const t of data.tasks) if (t.origin) t.origin.snapshot = JSON.parse(JSON.stringify(currentValues(t))) as Record<string, unknown>
+  // Changed after the «import»: the ficha shows the current value and the original apart.
+  const changed = data.tasks.find((t) => t.sourceId === 'A-03' && t.projectId === HUERTO)
+  if (changed) changed.acceptance = ['Proveedor elegido con dos presupuestos comparados']
   return data
 }

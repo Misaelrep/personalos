@@ -71,9 +71,9 @@ export function MapView({ data, projectId }: { data: ProjectsData; projectId: st
       <Section label="Objetivo">
         <Card className="px-4 py-3.5" testId="map-objective">
           {m.objective ? (
-            <Said origin="dossier"><Inline text={m.objective} /></Said>
+            <Said origin={m.objectiveOrigin}><Inline text={m.objective} /></Said>
           ) : (
-            <Said origin="por-definir">Objetivo por definir: el dossier no lo indica.</Said>
+            <Said origin="por-definir">Objetivo por definir: no consta en tus datos.</Said>
           )}
         </Card>
       </Section>
@@ -82,16 +82,16 @@ export function MapView({ data, projectId }: { data: ProjectsData; projectId: st
         <Card className="px-4 py-3.5" testId="map-results">
           {m.results.length ? (
             <>
-              <OriginTag origin="dossier" />
+              <OriginTag origin={m.resultsOrigin} />
               <ul className="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-[15px] leading-[1.45] text-ink">
                 {m.results.map((r, i) => (
                   <li key={i} data-testid="map-result"><Inline text={r} /></li>
                 ))}
               </ul>
-              <p className="mt-3 text-[12.5px] leading-[1.45] text-ink-3">El dossier no dice qué áreas o tareas llevan a cada resultado, así que no se enlazan.</p>
+              <p className="mt-3 text-[12.5px] leading-[1.45] text-ink-3">Los datos no dicen qué áreas o tareas llevan a cada resultado, así que no se enlazan.</p>
             </>
           ) : (
-            <Said origin="por-definir">Resultados por definir: el dossier no los indica.</Said>
+            <Said origin="por-definir">Resultados por definir: no constan en tus datos.</Said>
           )}
         </Card>
       </Section>
@@ -100,11 +100,11 @@ export function MapView({ data, projectId }: { data: ProjectsData; projectId: st
         {m.hasAreas ? (
           <div data-testid="map-areas">
             <p className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-[13px] leading-[1.45] text-ink-3">
-              <span className="inline-flex items-center gap-1.5"><OriginTag origin="dossier" /> nombres de las áreas</span>
-              <span className="inline-flex items-center gap-1.5"><OriginTag origin="calculo" /> recuentos</span>
+              <span>Cada área lleva su origen. Los recuentos son un</span>
+              <OriginTag origin="calculo" />
             </p>
             {m.areas.map((a) => (
-              <Fold key={a.name} testId="map-area" title={<Inline text={a.name} />} hint={areaHint(a)}>
+              <Fold key={a.name} testId="map-area" title={<span className="flex flex-wrap items-center gap-2"><Inline text={a.name} /><OriginTag origin={a.origin} /></span>} hint={areaHint(a)}>
                 <Card className="overflow-hidden">
                   {a.tasks.map((t) => (
                     <TaskLine key={t.id} t={t} data={data} />
@@ -115,7 +115,7 @@ export function MapView({ data, projectId }: { data: ProjectsData; projectId: st
           </div>
         ) : (
           <Card className="px-4 py-3.5" testId="map-no-areas">
-            <Said origin="por-definir">Mapa por definir: el dossier no agrupa las tareas en áreas.</Said>
+            <Said origin="por-definir">Mapa por definir: ninguna tarea tiene área en tus datos.</Said>
           </Card>
         )}
         {m.withoutArea.length > 0 && (

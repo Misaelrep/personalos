@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Label } from '../../../components/ui/Label'
 import type { Cycle } from '../domain/types'
-import { PERIOD, periodState } from './orientacion'
+import { PERIOD, periodState, type Provenance } from './orientacion'
 
 /**
  * P90-1 · Small pieces of the orientation layer. Read-only, no state, no storage.
@@ -9,10 +9,14 @@ import { PERIOD, periodState } from './orientacion'
  * and nothing the data does not say looks like a fact.
  */
 
-export type Origin = 'dossier' | 'anotado' | 'calculo' | 'por-definir'
+/** Where a text comes from. The first four are a value's provenance (`Provenance` in orientacion.ts). */
+export type Origin = Provenance | 'anotado' | 'calculo' | 'por-definir'
 
 const ORIGIN_TEXT: Record<Origin, string> = {
   dossier: 'Del dossier',
+  cambiado: 'Cambiado en ELYUM',
+  elyum: 'Escrito en ELYUM',
+  'sin-confirmar': 'Origen sin confirmar',
   anotado: 'Anotado por ti',
   calculo: 'Cálculo',
   'por-definir': 'Por definir',
@@ -20,6 +24,9 @@ const ORIGIN_TEXT: Record<Origin, string> = {
 
 const ORIGIN_TONE: Record<Origin, string> = {
   dossier: 'text-ink-2 border border-[var(--line)]',
+  cambiado: 'text-ink-2 border border-[var(--line)]',
+  elyum: 'text-ink-2 border border-[var(--line)]',
+  'sin-confirmar': 'text-ink-3 border border-dashed border-[color-mix(in_srgb,var(--ink-3)_45%,transparent)]',
   anotado: 'text-ink-2 border border-[var(--line)]',
   calculo: 'text-electric bg-[color-mix(in_srgb,var(--color-electric)_8%,transparent)]',
   'por-definir': 'text-ink-3 border border-dashed border-[color-mix(in_srgb,var(--ink-3)_45%,transparent)]',
@@ -33,14 +40,17 @@ export function OriginTag({ origin }: { origin: Origin }) {
   )
 }
 
-/** What the four tags mean, once per screen. */
+/** What the tags mean, once per screen. */
 export function OriginLegend() {
   return (
     <details className="surface-quiet mb-2 rounded-[16px] px-4 py-2.5 text-[13px] leading-[1.5] text-ink-3" data-testid="origin-legend">
       <summary className="hit cursor-pointer select-none text-ink-2">De dónde sale cada dato</summary>
       <ul className="mt-2 flex flex-col gap-1.5 pb-1">
-        <li className="flex items-start gap-2"><OriginTag origin="dossier" /> Lo que dice tu dossier, tal cual se importó.</li>
-        <li className="flex items-start gap-2"><OriginTag origin="anotado" /> Lo que anotaste en ELYUM.</li>
+        <li className="flex items-start gap-2"><OriginTag origin="dossier" /> Lo que dice tu dossier, tal cual se importó y sin cambios desde entonces.</li>
+        <li className="flex items-start gap-2"><OriginTag origin="cambiado" /> Venía del dossier, pero ahora dice otra cosa. Se muestra también el original.</li>
+        <li className="flex items-start gap-2"><OriginTag origin="elyum" /> Lo escribiste en ELYUM: no viene de ningún dossier.</li>
+        <li className="flex items-start gap-2"><OriginTag origin="anotado" /> Lo que anotaste en ELYUM, como la siguiente acción.</li>
+        <li className="flex items-start gap-2"><OriginTag origin="sin-confirmar" /> Los datos no permiten saber de dónde viene.</li>
         <li className="flex items-start gap-2"><OriginTag origin="calculo" /> Lo que ELYUM deduce de esos datos. No se guarda.</li>
         <li className="flex items-start gap-2"><OriginTag origin="por-definir" /> Lo que los datos todavía no dicen.</li>
       </ul>
@@ -93,38 +103,48 @@ const dias = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`
  * The new 90-day plan, from today's date. It is a period only: its content (north star, pillars,
  * actions) does not exist in the data yet, and says so. The historic cycle is shown apart, unchanged.
  */
+/**
+ * P90-F03 · The 90-day period is a PROPOSAL: there is no stored sprint and nothing here can approve one.
+ * The card says so in every phase and only places today in the calendar; it never speaks as if a
+ * sprint were running. The historic cycle is shown apart, unchanged.
+ */
 export function PeriodCard({ today, cycle }: { today: string; cycle: Cycle }) {
   const p = periodState(today)
   return (
-    <section className="mt-1 mb-2" data-testid="period">
+    <section className="mt-1 mb-2" data-testid="period" data-phase={p.phase}>
       <div className="surface rounded-[22px] px-4 py-3.5">
         <div className="flex items-center justify-between gap-3">
-          <Label>Plan de 90 días</Label>
-          <OriginTag origin="calculo" />
+          <Label>Periodo propuesto · 90 días</Label>
+          <OriginTag origin="por-definir" />
         </div>
-        <p className="mt-2 text-[17px] leading-[1.3] font-medium text-ink">
-          <span data-testid="period-day">{p.phase === 'en-curso' ? `Día ${p.day} de ${p.total}` : p.phase === 'antes' ? `Empieza en ${dias(p.daysLeft)}` : 'Terminado'}</span>
-          {p.phase === 'en-curso' && <span className="font-normal text-ink-2"> · quedan {dias(p.daysLeft)}, contando hoy</span>}
+        <p className="mt-2 text-[17px] leading-[1.3] font-medium text-ink" data-testid="period-range">
+          Del {shortDate(PERIOD.start)} al {shortDate(PERIOD.end)}
         </p>
-        <ol className="mt-2.5 grid grid-cols-3 gap-1.5" aria-label="Meses del plan">
+        <p className="mt-1 text-[14px] leading-[1.45] text-ink-2" data-testid="period-day">
+          {p.phase === 'en-curso'
+            ? `Hoy cae en el día ${p.day} de los ${p.total} del periodo; quedan ${dias(p.daysLeft)}, contando hoy.`
+            : p.phase === 'antes'
+              ? `Empezaría dentro de ${dias(p.daysLeft)}.`
+              : 'Las fechas del periodo ya pasaron.'}
+        </p>
+        <ol className="mt-2.5 grid grid-cols-3 gap-1.5" aria-label="Meses del periodo propuesto">
           {p.months.map((m) => (
             <li
               key={m.key}
               data-testid="period-month"
               data-state={m.state}
-              aria-current={m.state === 'actual' ? 'step' : undefined}
-              className={`flex h-8 items-center justify-center rounded-full border text-[13px] ${m.state === 'actual' ? 'border-[color-mix(in_srgb,var(--color-electric)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-electric)_8%,transparent)] font-medium text-electric' : m.state === 'pasado' ? 'border-[var(--line)] text-ink-4 line-through' : 'border-[var(--line)] text-ink-2'}`}
+              aria-current={m.state === 'actual' ? 'date' : undefined}
+              className={`flex h-8 items-center justify-center rounded-full border text-[13px] ${m.state === 'actual' ? 'border-[color-mix(in_srgb,var(--color-electric)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-electric)_8%,transparent)] font-medium text-electric' : m.state === 'pasado' ? 'border-[var(--line)] text-ink-4' : 'border-[var(--line)] text-ink-2'}`}
             >
               {m.label}
             </li>
           ))}
         </ol>
-        <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] leading-[1.45] text-ink-3" data-testid="period-plan" data-origin="por-definir">
-          <OriginTag origin="por-definir" />
-          <span className="italic">Estrella polar, pilares y acciones: todavía no están en tus datos.</span>
+        <p className="mt-3 text-[14px] leading-[1.45] text-ink-3 italic" data-testid="period-plan" data-origin="por-definir">
+          No hay ningún sprint aprobado. Estrella polar, pilares y acciones están por definir: todavía no están en tus datos.
         </p>
         <p className="mt-2 text-[12.5px] leading-[1.45] text-ink-3" data-testid="period-cycle">
-          Plan nuevo, del {shortDate(PERIOD.start)} al {shortDate(PERIOD.end)}. El ciclo ya registrado ({shortDate(cycle.start)} – {shortDate(cycle.end)}) sigue igual.
+          El ciclo ya registrado ({shortDate(cycle.start)} – {shortDate(cycle.end)}) es otro y sigue igual.
         </p>
       </div>
     </section>

@@ -1,6 +1,8 @@
 import { indexTasks, isClosed } from '../domain/derive'
+import { elyumDossierKey } from '../domain/operations'
 import type { Project, ProjectsData, Task } from '../domain/types'
-import { explain, waitersOf, type Cause } from './attention'
+import { currentValues, type DossierField } from '../import/plan'
+import { explain, waitersOf, type Cause, type Way } from './attention'
 import { stageOf, type Stage } from './view'
 
 /**
@@ -53,11 +55,55 @@ export function periodState(today: string): PeriodState {
 /** The device's local date, YYYY-MM-DD. */
 export const localToday = () => new Date().toLocaleDateString('sv-SE')
 
+// ── Where each value comes from (P90-F02) ───────────────────────────────────
+
+/**
+ * Where a value shown on screen comes from, proved from the stored data only:
+ *  - `dossier`: the value the last import derived (`origin.snapshot`), unchanged since.
+ *  - `cambiado`: the task came from a dossier, but this value is no longer what the import wrote.
+ *  - `elyum`: written in ELYUM (a task or project created there: the import always records an origin).
+ *  - `sin-confirmar`: the data cannot prove it either way (e.g. an import with no snapshot).
+ */
+export type Provenance = 'dossier' | 'cambiado' | 'elyum' | 'sin-confirmar'
+
+export interface FieldProvenance {
+  origin: Provenance
+  /** The value the import wrote, when it is known and differs from the current one. */
+  original?: unknown
+  /** True when the import's value is known (a snapshot exists), even if it is empty. */
+  knowsOriginal: boolean
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+
+/** Provenance of one dossier field of a task, comparing the current value with the import's snapshot. Reads only. */
+export function fieldProvenance(t: Task, field: DossierField): FieldProvenance {
+  if (!t.origin) return { origin: 'elyum', knowsOriginal: false }
+  const snap = t.origin.snapshot
+  if (!snap) return { origin: 'sin-confirmar', knowsOriginal: false }
+  const original = snap[field]
+  return same(currentValues(t)[field], original) ? { origin: 'dossier', knowsOriginal: true } : { origin: 'cambiado', original, knowsOriginal: true }
+}
+
+/**
+ * Provenance of a project's objective. Only two writers exist: creating a project in ELYUM (its dossier key
+ * is `elyum:<id>`) and an import that creates the project (it records `origin` when the dossier says where).
+ */
+export function objectiveProvenance(p: Project): Provenance {
+  if (p.dossier === elyumDossierKey(p.id)) return 'elyum'
+  return p.origin ? 'dossier' : 'sin-confirmar'
+}
+
+/** Expected results: no operation or import records where they come from, so it is never claimed. */
+export const resultsProvenance = (): Provenance => 'sin-confirmar'
+
 // ── The project map ─────────────────────────────────────────────────────────
 
 export interface MapArea {
-  /** The area exactly as the dossier wrote it. */
+  /** The area exactly as stored. */
   name: string
+  /** Where the area of its tasks comes from: one provenance if all agree, `sin-confirmar` otherwise. */
+  origin: Provenance
   tasks: Task[]
   /** Calculation: open tasks by stage, closed ones apart. */
   open: number
@@ -67,10 +113,12 @@ export interface MapArea {
 
 export interface ProjectMap {
   project: Project
-  /** Dossier: the objective, if any («Por definir» otherwise). */
+  /** The objective, if any («Por definir» otherwise), with where it comes from. */
   objective?: string
-  /** Dossier: the expected results, as written. Never linked to areas or tasks: the data does not say how. */
+  objectiveOrigin: Provenance
+  /** The expected results, as stored. Never linked to areas or tasks: the data does not say how. */
   results: string[]
+  resultsOrigin: Provenance
   /** Dossier: one block per area, in the order the tasks appear. */
   areas: MapArea[]
   /** Tasks whose dossier gives no area. */
@@ -92,7 +140,9 @@ export function projectMapOf(data: ProjectsData, projectId: string): ProjectMap 
       withoutArea.push(t)
       continue
     }
-    const a = areas.get(name) ?? { name, tasks: [], open: 0, closed: 0, byStage: {} }
+    const from = fieldProvenance(t, 'area').origin
+    const a = areas.get(name) ?? { name, origin: from, tasks: [], open: 0, closed: 0, byStage: {} }
+    if (a.origin !== from) a.origin = 'sin-confirmar'
     a.tasks.push(t)
     const st = stageOf(data, t, index)
     if (st === 'cerrada') a.closed++
@@ -106,7 +156,9 @@ export function projectMapOf(data: ProjectsData, projectId: string): ProjectMap 
   return {
     project,
     ...(objective ? { objective } : {}),
+    objectiveOrigin: objectiveProvenance(project),
     results: project.expectedResults.map((r) => r.trim()).filter(Boolean),
+    resultsOrigin: resultsProvenance(),
     areas: [...areas.values()],
     withoutArea,
     hasAreas: areas.size > 0,
@@ -123,8 +175,10 @@ export interface TaskReading {
   causes: Cause[]
   /** Open tasks that wait directly for this one (calculation from the dossier's dependencies). */
   waiters: Task[]
-  /** Tasks this one waits for that are still open (calculation). */
-  waitsFor: Task[]
+  /** Open tasks this one needs in every case (calculation). */
+  mustWait: Task[]
+  /** Groups of alternatives («alguna»): any one way of a group is enough. Kept as the engine gives them. */
+  alternatives: Way[][]
   closed: boolean
 }
 
@@ -134,14 +188,15 @@ export function taskReadingOf(data: ProjectsData, taskId: string): TaskReading |
   const index = indexTasks(data)
   const waiters = waitersOf(data, index)
   const ex = explain(data, task, index, waiters)
-  const waitsFor = ex.causes.flatMap((c) => (c.kind === 'espera' ? [...c.tasks, ...c.groups.flatMap((g) => g.flatMap((w) => (w.kind === 'tarea' ? [w.task] : [])))] : []))
+  const waits = ex.causes.flatMap((c) => (c.kind === 'espera' ? [c] : []))
   return {
     task,
     project: data.projects.find((p) => p.id === task.projectId),
     stage: ex.stage,
     causes: ex.causes,
     waiters: ex.waiters,
-    waitsFor: [...new Set(waitsFor)],
+    mustWait: [...new Set(waits.flatMap((c) => c.tasks))],
+    alternatives: waits.flatMap((c) => c.groups),
     closed: isClosed(data, task),
   }
 }

@@ -5,11 +5,12 @@ import { displayRef } from '../domain/ids'
 import { isClosed } from '../domain/derive'
 import { workClassOf } from '../domain/vocabulary'
 import type { ProjectsData, Task } from '../domain/types'
-import { explain } from '../ui/attention'
+import { causeText, explain, type Cause } from '../ui/attention'
 import { STAGE_LABEL } from '../ui/labels'
 import { byRef, stageOf, trackOf } from '../ui/view'
 import { approved, decisionsOf, focusNow, needs, nextInProject, pillarsOf, planned, type Focus } from './derive'
-import { AiTag, Back, Box, H1, Kicker, KindTag, LocalTag, More, Primary, Row, Secondary, Segmented, TextLink, go } from './kit'
+import { AiTag, Back, Box, DossierTag, H1, Kicker, KindTag, Label, LocalTag, More, PendingTag, Primary, Row, Secondary, Segmented, TextLink, go } from './kit'
+import { adjusted, legibleAcceptance, legibleDeliverable } from './redaccion'
 import { briefOf } from './contexto'
 import { blockOfTask, mapHref, mapPathOf, projectMap, resultsOfTasks, taskNode } from './mapa-modelo'
 import { KIND_LABEL, MONTHS, SPRINT, daysUntil, kindOf, monthOf, projectsOfPillar, type Month } from './plan'
@@ -492,16 +493,17 @@ const TRACK_TEXT = {
 }
 
 /** Free text the AI proposed: tagged, editable, kept only in memory. */
-function Editable({ value, onSave, testId }: { value: string; onSave: (v: string) => void; testId: string }) {
+function Editable({ value, onSave, testId, tone, after }: { value: string; onSave: (v: string) => void; testId: string; tone?: 'lead'; after?: React.ReactNode }) {
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState(value)
   if (!editing)
     return (
-      <p className="mt-1 text-[17px] leading-[1.5] text-ink" data-testid={testId}>
+      <p className={`mt-1 ${tone === 'lead' ? 'text-[19px] leading-[1.5] text-ink-2' : 'text-[17px] leading-[1.55] text-ink'}`} data-testid={testId}>
         {value}{' '}
         <button type="button" data-testid={`${testId}-edit`} onClick={() => { setText(value); setEditing(true) }} className="hit text-[15px] text-electric">
           Editar
         </button>
+        {after}
       </p>
     )
   return (
@@ -564,7 +566,6 @@ export function TaskPage({ id }: { id: string }) {
   const ex = explain(s.data, t)
   const stage = ex.stage
   const wc = workClassOf(s.data, t)
-  const need = needs(s.data, t)
   const track = trackOf(s.data, t)
   const apply = (f: (d: ProjectsData) => ProjectsData, notice: string) => set((x) => ({ ...x, data: f(x.data), notice }))
   const waitFor = ex.causes.find((c) => c.kind === 'espera')
@@ -588,7 +589,6 @@ export function TaskPage({ id }: { id: string }) {
   const save = (k: keyof Proto['notes'][string]) => (v: string) => set((x) => ({ ...x, notes: { ...x.notes, [t.id]: { ...x.notes[t.id], [k]: v } }, notice: 'Guardado solo en esta demostración.' }))
   const aiTag = (k: keyof Proto['notes'][string]) => (note[k] ? <span className="ml-1.5 text-[14px] font-normal text-ink-3">editado por ti</span> : <AiTag />)
   const open = stage !== 'cerrada' && stage !== 'en-aprobacion'
-  const stops = open && stage !== 'lista' ? need ?? STAGE_LABEL[stage] : undefined
   void blockOfTask(m, t.id)
 
   // Once marked done, bring the deliverable and its evidence into view: they come before the approval.
@@ -667,7 +667,29 @@ export function TaskPage({ id }: { id: string }) {
 
   // Revealed in the order it has to be read; the action is on screen in under a second.
   const at = (i: number) => 0.1 + i * GAP
-  const contributes = results.length > 0 ? `Contribuye a ${results.map((r) => `«${r.name}»`).join(' y ')}, a través de su bloque.` : 'Este proyecto aún no tiene resultados propuestos: no se inventa a cuál contribuye.'
+  const contributes = results.length > 0 ? `Acerca ${results.length === 1 ? 'el resultado' : 'los resultados'} ${results.map((r) => `«${r.name}»`).join(' y ')}, a través de su bloque del mapa.` : 'Este proyecto aún no tiene resultados propuestos: no se inventa a cuál contribuye.'
+  const deliverable = t.deliverable ? legibleDeliverable(t.deliverable) : undefined
+  const acceptance = t.acceptance.map(legibleAcceptance)
+  const wordingAdjusted = (t.deliverable !== undefined && adjusted(t.deliverable, deliverable!)) || t.acceptance.some((x, i) => adjusted(x, acceptance[i]))
+  const hacer = note.hacer ?? brief.hacer
+  const porqueQuestion = !note.porque && brief.question
+
+  /** «Qué necesito resolver ahora»: the task's real situation, never presented as doable when it is not. */
+  const resolve =
+    stage === 'lista'
+      ? wc === 'en-curso'
+        ? 'Nada te impide seguir. Cuando esté hecha, márcala: tu visto bueno es un paso aparte.'
+        : 'Nada te impide empezar.'
+      : stage === 'por-clasificar'
+        ? `Aclarar en qué punto está. El dossier solo dice «${t.status}» y no queda claro si está sin empezar, empezada o terminada.`
+        : stage === 'por-verificar' && firstCheck
+          ? `Confirmar si se cumple «${firstCheck.literal}». Hasta entonces no se puede empezar.`
+          : stage === 'en-aprobacion'
+            ? 'Está hecha. Falta tu visto bueno: mira lo entregado y apruébalo o devuélvelo.'
+            : `${ex.causes.length ? ex.causes.map(shortCause).join(' ') : STAGE_LABEL[stage]}${stage === 'bloqueada' ? ' Mientras tanto no se puede empezar.' : ''}`
+  // What else stands in the way, beyond the stage's own question (e.g. a state to clarify AND a condition to check).
+  const own = stage === 'por-clasificar' ? 'estado' : stage === 'por-verificar' && firstCheck ? 'comprobar' : undefined
+  const besides = own ? ex.causes.filter((c) => c.kind !== own).map(shortCause) : []
 
   return (
     <div data-testid="task">
@@ -677,159 +699,249 @@ export function TaskPage({ id }: { id: string }) {
         {stage === 'cerrada' && <p className="mt-2 text-[17px] text-ink-3">{wc === 'descartada' ? 'Descartada.' : 'Terminada y aprobada.'}</p>}
         {t.owner?.kind === 'agente' && stage !== 'cerrada' && <p className="mt-2 text-[16px] text-electric">Delegada a un agente.</p>}
 
-        {open ? (
+        {/* ── Orientación: qué hacer, para qué sirve, qué resolver ahora, y la acción. ── */}
+        {open && (
           <div data-testid="task-context">
-            {/* 1 · What to do, in plain words. */}
-            <TaskReveal at={at(0)} className="mt-2" testId="ctx-do">
-              <Editable value={note.hacer ?? brief.hacer} onSave={save('hacer')} testId="hacer" />
-              <p className="mt-1 text-[14px] text-ink-3">
-                Descripción {note.hacer ? 'editada por ti' : 'sugerida a partir del título'}
-                {!note.hacer && <AiTag />}
-              </p>
-            </TaskReveal>
-            <Box className="mt-4" testId="task-card">
-              {/* 2 · Why it matters. */}
-              <Item at={at(1)} k={<>Por qué importa{aiTag('porque')}</>} testId="ctx-why">
-                <Editable value={note.porque ?? brief.porque} onSave={save('porque')} testId="porque" />
-                <Note>
-                  {contributes}
-                  {mapLink && (
-                    <>
-                      {' '}
-                      <TextLink href={mapLink} testId="task-to-map">
-                        Ver en el mapa
-                      </TextLink>
-                    </>
-                  )}
-                </Note>
-              </Item>
-              {/* 3 · The expected result. */}
-              <Item at={at(2)} k={t.deliverable || t.acceptance.length ? 'Resultado esperado · del dossier' : <>Resultado esperado{aiTag('deliver')}</>} testId="ctx-deliver">
-                {t.deliverable || t.acceptance.length ? (
-                  <>
-                    {t.deliverable && <P>{t.deliverable}</P>}
-                    {t.acceptance.length > 0 && <Note>{doneWhen(t.acceptance)}</Note>}
-                  </>
-                ) : (
-                  <Editable value={note.deliver ?? 'El dossier no lo dice. Propuesta: escribe aquí qué quedará hecho cuando la termines.'} onSave={save('deliver')} testId="deliver" />
-                )}
-              </Item>
-              {/* 4 · What stops it from starting, only when something does. */}
-              {stops && (
-                <Item at={at(3)} k={<>Qué impide comenzar<LocalTag /></>} testId="ctx-stops">
-                  <P>{stops}</P>
-                </Item>
-              )}
-            </Box>
-          </div>
-        ) : (
-          <Box className="mt-4 scroll-mt-6" testId={stage === 'en-aprobacion' ? 'task-review' : 'task-card'}>
-            {stage === 'en-aprobacion' ? (
-              <>
-                {/* Before asking for approval: what was due and the evidence that it was done. */}
-                <Item at={at(0)} k="Entregable" testId="review-deliverable">
-                  <P>{t.deliverable ?? 'El dossier no define un entregable.'}</P>
-                  {t.acceptance.length > 0 && <Note>{doneWhen(t.acceptance)}</Note>}
-                </Item>
-                <Item at={at(1)} k="Evidencia" testId="review-evidence">
-                  <P>{t.evidence.length ? t.evidence.map((e) => e.label).join(' · ') : 'No hay evidencia registrada. Revisa el entregable directamente o devuélvela pidiendo una.'}</P>
-                </Item>
-                <Item at={at(2)} k="Situación">
-                  <P>Hecha · verificación: {track.verified.state === 'sin-dato' ? 'sin dato' : track.verified.state} · tu visto bueno: pendiente</P>
-                </Item>
-              </>
-            ) : (
-              <Item at={at(0)} k="Resultado entregado">
-                <P>{t.deliverable ?? t.acceptance[0] ?? 'El dossier no lo describe.'}</P>
-                {mapLink && (
-                  <Note>
-                    <TextLink href={mapLink} testId="task-to-map">
-                      Ver en el mapa del proyecto
-                    </TextLink>
-                  </Note>
-                )}
-              </Item>
+            {hacer && (
+              <TaskReveal at={at(0)} className="mt-3" testId="ctx-do">
+                <Editable value={hacer} onSave={save('hacer')} testId="hacer" tone="lead" after={note.hacer ? <span className="ml-1.5 text-[14px] text-ink-3">editado por ti</span> : <AiTag />} />
+              </TaskReveal>
             )}
+            <TaskReveal at={at(1)} className="mt-7" testId="ctx-why">
+              <div className="flex flex-wrap items-center gap-y-1">
+                <Label>Para qué sirve</Label>
+                {note.porque ? <span className="ml-1.5 text-[14px] text-ink-3">editado por ti</span> : porqueQuestion ? <PendingTag /> : <AiTag />}
+              </div>
+              <Editable value={note.porque ?? brief.porque} onSave={save('porque')} testId="porque" />
+            </TaskReveal>
+          </div>
+        )}
+        {stage !== 'cerrada' && (
+          <TaskReveal at={at(2)} className="mt-7" testId="ctx-stops">
+            <Label>Qué necesito resolver ahora</Label>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <KindTag kind={STAGE_KIND[stage]} label={STAGE_LABEL[stage]} />
+              <span className="text-[14px] text-ink-3">según el dossier y tus respuestas</span>
+            </div>
+            <p className="mt-2 text-[17px] leading-[1.55] text-ink" data-testid="ctx-resolve">
+              {resolve}
+            </p>
+            {besides.length > 0 && (
+              <p className="mt-2 text-[16px] leading-[1.55] text-ink-2" data-testid="ctx-besides">
+                Además: {lcFirst(besides.join(' '))}
+              </p>
+            )}
+          </TaskReveal>
+        )}
+
+        {stage === 'en-aprobacion' && (
+          <Box className="mt-5 scroll-mt-6" testId="task-review">
+            {/* Before asking for approval: what was due and the evidence that it was done. */}
+            <Item at={at(2.5)} k={<>Entregable{deliverable ? <DossierTag adjusted={wordingAdjusted} /> : null}</>} testId="review-deliverable">
+              <P>{deliverable ?? 'El dossier no define un entregable.'}</P>
+              {acceptance.length > 0 && <Note>{doneWhen(acceptance)}</Note>}
+            </Item>
+            <Item at={at(3)} k="Evidencia" testId="review-evidence">
+              <P>{t.evidence.length ? t.evidence.map((e) => e.label).join(' · ') : 'No hay evidencia registrada. Revisa el entregable directamente o devuélvela pidiendo una.'}</P>
+            </Item>
+          </Box>
+        )}
+        {stage === 'cerrada' && (
+          <Box className="mt-4" testId="task-card">
+            <Item at={at(0)} k="Resultado entregado">
+              <P>{deliverable ?? acceptance[0] ?? 'El dossier no lo describe.'}</P>
+              {mapLink && (
+                <Note>
+                  <TextLink href={mapLink} testId="task-to-map">
+                    Ver en el mapa del proyecto
+                  </TextLink>
+                </Note>
+              )}
+            </Item>
           </Box>
         )}
 
-        {/* 5 · The action. */}
-        {action && <TaskAction at={at(4)}>{action}</TaskAction>}
+        {action && <TaskAction at={at(3)}>{action}</TaskAction>}
 
-        {/* The rest, closed until needed. */}
-        <TaskReveal at={at(5)} className="mt-6" testId="task-more">
-          {open && (
-            <More id={`ficha:${t.id}:implica`} title="Qué implica" hint="Los pasos que lleva" testId="more-implies">
-              <div className="flex items-center gap-1 text-[14px] text-ink-3">Propuesta{aiTag('implies')}</div>
-              <Editable value={note.implies ?? brief.implica} onSave={save('implies')} testId="implies" />
-            </More>
-          )}
-          {open && (
-            <More
-              id={`ficha:${t.id}:antes`}
-              title="Qué necesito antes"
-              hint={node.waitsFor.length || pending.length ? `${node.waitsFor.length ? `${node.waitsFor.length} ${node.waitsFor.length === 1 ? 'tarea previa' : 'tareas previas'}` : ''}${node.waitsFor.length && pending.length ? ' · ' : ''}${pending.length ? `${pending.length} ${pending.length === 1 ? 'condición' : 'condiciones'} sin confirmar` : ''}` : 'Nada registrado'}
-              testId="more-before"
-            >
-              <div className="flex items-center gap-1 text-[14px] text-ink-3">Del dossier<LocalTag /></div>
-              {node.waitsFor.length > 0 && (
-                <>
-                  <P>{node.waitsFor.length === 1 ? 'Espera a esta tarea:' : `Espera a ${node.waitsFor.length} tareas:`}</P>
-                  <TaskLinks tasks={node.waitsFor} />
-                </>
+        {/* ── Comprensión y trazabilidad: cerradas hasta que las pidas. ── */}
+        <TaskReveal at={at(4)} className="mt-10" testId="task-more">
+          <section data-testid="task-understand" aria-label="Comprender">
+            <Label>Comprender</Label>
+            <div className="mt-1">
+              {stage !== 'cerrada' && (
+                <More id={`ficha:${t.id}:porque`} title="Por qué importa" hint="Qué resultado acerca y qué la espera" testId="more-why">
+                  <P>{contributes}</P>
+                  {ex.waiters.length > 0 && <Note>{ex.waiters.length === 1 ? `«${ex.waiters[0].title}» espera a esta tarea.` : `${ex.waiters.length} tareas esperan a esta tarea.`}</Note>}
+                  {mapLink && (
+                    <Note>
+                      <TextLink href={mapLink} testId="task-to-map">
+                        Ver en el mapa
+                      </TextLink>
+                    </Note>
+                  )}
+                  <div className="mt-2 flex items-center text-[14px] text-ink-3">
+                    Del mapa del proyecto<LocalTag />
+                  </div>
+                </More>
               )}
-              {pending.length > 0 && <P>Condiciones sin confirmar: {pending.map((x) => `«${x}»`).join(', ')}.</P>}
-              {!node.waitsFor.length && !pending.length && <P>Ni tareas previas ni condiciones registradas.</P>}
-            </More>
-          )}
-          <More id={`ficha:${t.id}:despues`} title="Qué permite hacer después" hint={node.unlocks.length ? `${node.unlocks.length} ${node.unlocks.length === 1 ? 'tarea la espera' : 'tareas la esperan'}` : 'Ninguna tarea la espera'} testId="more-after">
-            <div className="flex items-center gap-1 text-[14px] text-ink-3">Del dossier<LocalTag /></div>
-            {node.unlocks.length ? (
-              <>
-                <TaskLinks tasks={node.unlocks} />
-                <Note>Podrían avanzar; puede que tengan otros requisitos.</Note>
-              </>
-            ) : (
-              <P>Ninguna tarea registrada la espera.</P>
-            )}
-          </More>
-          <More id={`ficha:${t.id}:docs`} title="Documentación y seguimiento" hint="Ejecución, verificación, aprobación y origen" testId="more-docs">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-[16px] leading-[1.4]" data-testid="ctx-track">
-              {displayRef(t) && (
-                <>
-                  <dt className="text-ink-3">ID</dt>
-                  <dd className="text-ink">{displayRef(t)}</dd>
-                </>
+              {open && (
+                <More id={`ficha:${t.id}:implica`} title="Qué implica" hint="Los pasos que lleva" testId="more-implies">
+                  <div className="flex items-center gap-1 text-[14px] text-ink-3">Propuesta{aiTag('implies')}</div>
+                  <Editable value={note.implies ?? brief.implica} onSave={save('implies')} testId="implies" />
+                </More>
               )}
-              <dt className="text-ink-3">Estado en el dossier</dt>
-              <dd className="text-ink">«{t.status}»</dd>
-              <dt className="text-ink-3">Ejecución</dt>
-              <dd className="text-ink">{TRACK_TEXT.executed[track.executed.state]}</dd>
-              <dt className="text-ink-3">Verificación</dt>
-              <dd className="text-ink">{track.verified.state === 'sin-dato' ? 'Sin dato' : track.verified.state}</dd>
-              <dt className="text-ink-3">Aprobación</dt>
-              <dd className="text-ink">{APPROVAL_TEXT[track.approved.state]}</dd>
-              {estimate && (
-                <>
-                  <dt className="text-ink-3">Tiempo estimado</dt>
-                  <dd className="text-ink">{estimate}</dd>
-                </>
+              {stage !== 'en-aprobacion' && (
+                <More id={`ficha:${t.id}:hecho`} title="Qué queda hecho" hint="Entregable y cuándo se da por terminada" testId="more-deliver">
+                  {deliverable || acceptance.length ? (
+                    <>
+                      <div className="flex items-center text-[14px] text-ink-3">
+                        <DossierTag adjusted={wordingAdjusted} />
+                      </div>
+                      {deliverable && <P>{deliverable}</P>}
+                      {acceptance.length > 0 && <Note>{doneWhen(acceptance)}</Note>}
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex items-center text-[14px] text-ink-3">El dossier no lo dice{aiTag('deliver')}</div>
+                      <Editable value={note.deliver ?? 'Propuesta: escribe aquí qué quedará hecho cuando la termines.'} onSave={save('deliver')} testId="deliver" />
+                    </>
+                  )}
+                </More>
               )}
-              {t.delegation?.literal && (
-                <>
-                  <dt className="text-ink-3">Delegación</dt>
-                  <dd className="text-ink">«{t.delegation.literal}»</dd>
-                </>
-              )}
-              <dt className="text-ink-3">Origen</dt>
-              <dd className="text-ink">{t.origin ? `Dossier «${t.origin.dossier}»` : 'Creada en ELYUM'}</dd>
-            </dl>
-          </More>
+              <More id={`ficha:${t.id}:despues`} title="Qué permite hacer después" hint={node.unlocks.length ? `${node.unlocks.length} ${node.unlocks.length === 1 ? 'tarea la espera' : 'tareas la esperan'}` : 'Ninguna tarea la espera'} testId="more-after">
+                <div className="flex items-center text-[14px] text-ink-3">
+                  <DossierTag />
+                </div>
+                {node.unlocks.length ? (
+                  <>
+                    <TaskLinks tasks={node.unlocks} />
+                    <Note>Podrían avanzar; puede que tengan otros requisitos.</Note>
+                  </>
+                ) : (
+                  <P>Ninguna tarea registrada la espera.</P>
+                )}
+              </More>
+            </div>
+          </section>
+
+          <section className="mt-8" data-testid="task-trace" aria-label="Trazabilidad">
+            <Label>Trazabilidad</Label>
+            <div className="mt-1">
+              <More id={`ficha:${t.id}:estados`} title="Estados y evidencias" hint="Ejecución, verificación y aprobación, por separado" testId="more-states">
+                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-[16px] leading-[1.45]" data-testid="ctx-track">
+                  <dt className="text-ink-3">Estado en el dossier</dt>
+                  <dd className="text-ink">«{t.status}»</dd>
+                  <dt className="text-ink-3">Ejecución</dt>
+                  <dd className="text-ink">{TRACK_TEXT.executed[track.executed.state]}</dd>
+                  <dt className="text-ink-3">Verificación</dt>
+                  <dd className="text-ink">{track.verified.state === 'sin-dato' ? 'Sin dato' : track.verified.state}</dd>
+                  <dt className="text-ink-3">Aprobación</dt>
+                  <dd className="text-ink">{APPROVAL_TEXT[track.approved.state]}</dd>
+                  <dt className="text-ink-3">Evidencias</dt>
+                  <dd className="text-ink">{t.evidence.length ? t.evidence.map((e) => e.label).join(' · ') : 'Ninguna registrada'}</dd>
+                </dl>
+              </More>
+              <More
+                id={`ficha:${t.id}:antes`}
+                title="Dependencias"
+                hint={node.waitsFor.length || (t.requirements ?? []).length ? `${node.waitsFor.length ? `${node.waitsFor.length} ${node.waitsFor.length === 1 ? 'tarea previa abierta' : 'tareas previas abiertas'}` : ''}${node.waitsFor.length && pending.length ? ' · ' : ''}${pending.length ? `${pending.length} ${pending.length === 1 ? 'condición' : 'condiciones'} sin confirmar` : ''}` || 'Requisitos cumplidos' : 'Nada registrado'}
+                testId="more-before"
+              >
+                <div className="flex items-center text-[14px] text-ink-3">
+                  <DossierTag />
+                </div>
+                {node.waitsFor.length > 0 && (
+                  <>
+                    <P>{node.waitsFor.length === 1 ? 'Espera a esta tarea:' : `Espera a ${node.waitsFor.length} tareas:`}</P>
+                    <TaskLinks tasks={node.waitsFor} />
+                  </>
+                )}
+                {(t.requirements ?? []).map((r) => (
+                  <div key={r.id} className="mt-3" data-testid="requirement">
+                    <p className="text-[16px] leading-[1.5] text-ink">
+                      «{r.literal}» <span className="pl-mono text-[14px] text-ink-3">{r.mode === 'alguna' ? 'basta con una' : r.options.length > 1 ? 'hacen falta todas' : 'obligatorio'}</span>
+                    </p>
+                    <ul className="mt-1 space-y-1">
+                      {(() => {
+                        const tasks = r.options.flatMap((o) => (o.kind === 'tarea' ? [o.taskId] : []))
+                        if (!tasks.length) return null
+                        const done = tasks.filter((id) => {
+                          const x = s.data.tasks.find((y) => y.id === id)
+                          return x ? isClosed(s.data, x) : false
+                        }).length
+                        return (
+                          <li className="text-[16px] leading-[1.45] text-ink-2">
+                            {tasks.length === 1 ? 'Una tarea' : `${tasks.length} tareas`} · <span className="tabular">{done} de {tasks.length}</span> {tasks.length === 1 ? 'terminada' : 'terminadas'}
+                          </li>
+                        )
+                      })()}
+                      {r.options.map((o, k) =>
+                        o.kind === 'condicion' ? (
+                          <li key={k} className="text-[16px] leading-[1.45] text-ink-2">
+                            «{o.literal}» · {CONDITION_TEXT[o.state] ?? o.state}
+                          </li>
+                        ) : null,
+                      )}
+                    </ul>
+                  </div>
+                ))}
+                {!node.waitsFor.length && !(t.requirements ?? []).length && <P>Ni tareas previas ni condiciones registradas.</P>}
+              </More>
+              <More id={`ficha:${t.id}:docs`} title="Documentación original" hint="El texto del dossier, tal como está" testId="more-docs">
+                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-[16px] leading-[1.45]" data-testid="ctx-original">
+                  {displayRef(t) && (
+                    <>
+                      <dt className="text-ink-3">ID</dt>
+                      <dd className="pl-mono text-ink">{displayRef(t)}</dd>
+                    </>
+                  )}
+                  <dt className="text-ink-3">Título</dt>
+                  <dd className="text-ink">«{t.title}»</dd>
+                  {t.deliverable && (
+                    <>
+                      <dt className="text-ink-3">Entregable</dt>
+                      <dd className="text-ink" data-testid="original-deliverable">«{t.deliverable}»</dd>
+                    </>
+                  )}
+                  {t.acceptance.length > 0 && (
+                    <>
+                      <dt className="text-ink-3">Aceptación</dt>
+                      <dd className="text-ink">{t.acceptance.map((x) => `«${x}»`).join(' · ')}</dd>
+                    </>
+                  )}
+                  {estimate && (
+                    <>
+                      <dt className="text-ink-3">Tiempo estimado</dt>
+                      <dd className="pl-mono text-ink">{estimate}</dd>
+                    </>
+                  )}
+                  {t.delegation?.literal && (
+                    <>
+                      <dt className="text-ink-3">Delegación</dt>
+                      <dd className="text-ink">«{t.delegation.literal}»</dd>
+                    </>
+                  )}
+                  <dt className="text-ink-3">Origen</dt>
+                  <dd className="text-ink">{t.origin ? `Dossier «${t.origin.dossier}»` : 'Creada en ELYUM'}</dd>
+                </dl>
+                {wordingAdjusted && <Note>En la ficha, el entregable y la aceptación se muestran con la concordancia corregida. El texto del dossier no se ha modificado.</Note>}
+              </More>
+            </div>
+          </section>
         </TaskReveal>
       </Sequence>
     </div>
   )
 }
+
+/** A cause in one short sentence: a long list of tasks is summed up here and listed in «Dependencias». */
+function shortCause(c: Cause): string {
+  if (c.kind === 'espera' && c.tasks.length > 2) return c.any ? `Espera a que se termine alguna de ${c.tasks.length} tareas, como «${c.tasks[0].title}». Están todas en «Dependencias».` : `Espera a ${c.tasks.length} tareas que aún no están terminadas, como «${c.tasks[0].title}». Están todas en «Dependencias».`
+  return causeText(c)
+}
+const lcFirst = (x: string) => x.charAt(0).toLowerCase() + x.slice(1)
+const STAGE_KIND: Record<string, string> = { lista: 'ejecutable', 'por-clasificar': 'decision', 'por-verificar': 'decision', bloqueada: 'bloqueada', 'en-aprobacion': 'revision', cerrada: 'terminada' }
+const CONDITION_TEXT: Record<string, string> = { 'por-verificar': 'sin confirmar', cumplida: 'se cumple', 'no-cumplida': 'no se cumple' }
 
 function TaskReveal({ at, className = '', testId, children }: { at: number; className?: string; testId?: string; children: React.ReactNode }) {
   const reveal = useReveal()

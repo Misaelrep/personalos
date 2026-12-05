@@ -9,7 +9,7 @@ export const go = (hash: string) => {
 
 export function Back({ href, label }: { href: string; label: string }) {
   return (
-    <a href={href} className="hit -ml-2 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-[16px] text-ink-3">
+    <a href={href} className="hit pl-back -ml-2 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-[16px] text-ink-3">
       <svg aria-hidden viewBox="0 0 16 16" className="size-4">
         <path d="M10 3.5 5.5 8 10 12.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
@@ -23,7 +23,7 @@ export function Kicker({ children }: { children: ReactNode }) {
 }
 
 export function H1({ children }: { children: ReactNode }) {
-  return <h1 className="font-display text-[31px] leading-[1.1] font-medium tracking-[-0.025em] text-balance text-ink">{children}</h1>
+  return <h1 className="font-display text-[31px] leading-[1.15] font-semibold text-balance text-ink">{children}</h1>
 }
 
 export function Box({ children, className = '', tone = 'surface', testId, style }: { children: ReactNode; className?: string; tone?: 'surface' | 'quiet' | 'focus'; testId?: string; style?: CSSProperties }) {
@@ -135,17 +135,32 @@ export function More({ title, count, hint, lead, children, testId, id, big }: { 
 
 /** Marks a SIMULATED AI output so it is never read as a decision. */
 export function AiTag({ who = 'IA' }: { who?: string }) {
-  return <span className="ml-1.5 inline-flex min-h-6 items-center rounded-full py-0.5 leading-[1.2] bg-[#ece6fb] px-2 align-middle text-[14px] font-medium tracking-[0.03em] whitespace-nowrap text-[#5634c4]">{who === 'Grok' ? 'Simulación · Grok' : 'Sugerencia simulada · IA'}</span>
+  return <span className="pl-mono ml-1.5 inline-flex min-h-6 normal-case items-center rounded-full py-0.5 leading-[1.2] bg-[#ece6fb] px-2 align-middle text-[14px] font-medium tracking-[0.03em] whitespace-nowrap text-[#5634c4]">{who === 'Grok' ? 'Simulación · Grok' : 'Sugerencia simulada · IA'}</span>
 }
 
 /** Marks a LOCAL CALCULATION: a fact of the data, computed on the device, not an AI opinion. */
 export function LocalTag() {
-  return <span className="ml-1.5 inline-flex min-h-6 items-center rounded-full py-0.5 leading-[1.2] bg-[#e7e9ef] px-2 align-middle text-[14px] font-medium tracking-[0.03em] whitespace-nowrap text-ink-3">Cálculo local</span>
+  return <span className="pl-mono ml-1.5 inline-flex min-h-6 normal-case items-center rounded-full py-0.5 leading-[1.2] bg-[#e7e9ef] px-2 align-middle text-[14px] font-medium tracking-[0.03em] whitespace-nowrap text-ink-3">Cálculo local</span>
 }
 
 /** Marks a HUMAN DECISION: something the person approved or confirmed. */
 export function HumanTag() {
-  return <span className="ml-1.5 inline-flex min-h-6 items-center rounded-full py-0.5 leading-[1.2] bg-[#dff1e8] px-2 align-middle text-[14px] font-medium tracking-[0.03em] whitespace-nowrap text-[#094d33]">Decisión tuya</span>
+  return <span className="pl-mono ml-1.5 inline-flex min-h-6 normal-case items-center rounded-full py-0.5 leading-[1.2] bg-[#dff1e8] px-2 align-middle text-[14px] font-medium tracking-[0.03em] whitespace-nowrap text-[#094d33]">Decisión tuya</span>
+}
+
+/** Marks CONFIRMED information: it comes from the dossier. `adjusted`: shown with its agreement corrected (the original is in «Documentación original»). */
+export function DossierTag({ adjusted }: { adjusted?: boolean }) {
+  return <span className="pl-mono ml-1.5 inline-flex min-h-6 normal-case items-center rounded-full py-0.5 leading-[1.2] bg-[#e4e9f2] px-2 align-middle text-[14px] font-medium text-ink-2">{adjusted ? 'Del dossier · redacción ajustada' : 'Del dossier'}</span>
+}
+
+/** Marks something PENDING CONFIRMATION: the data does not say enough and only the person can answer. */
+export function PendingTag() {
+  return <span className="pl-mono ml-1.5 inline-flex min-h-6 normal-case items-center rounded-full py-0.5 leading-[1.2] bg-[#f7ead2] px-2 align-middle text-[14px] font-medium whitespace-nowrap text-[#5f3a00]">Por confirmar</span>
+}
+
+/** A small Mono label above a group or an answer (structure, not content). */
+export function Label({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <p className={`pl-mono text-[14px] leading-[1.3] font-medium tracking-[0.03em] text-ink-3 uppercase ${className}`}>{children}</p>
 }
 
 const KIND_STYLE: Record<string, string> = {
@@ -158,7 +173,7 @@ const KIND_STYLE: Record<string, string> = {
 
 /** What a planned action is right now: can be done, needs a decision, blocked, waiting for review. */
 export function KindTag({ kind, label }: { kind: string; label: string }) {
-  return <span className={`inline-flex min-h-6 items-center rounded-full py-0.5 leading-[1.2] px-2 text-[14px] font-medium whitespace-nowrap ${KIND_STYLE[kind] ?? ''}`}>{label}</span>
+  return <span className={`pl-mono inline-flex min-h-6 items-center rounded-full py-0.5 leading-[1.2] px-2 text-[14px] font-medium whitespace-nowrap ${KIND_STYLE[kind] ?? ''}`}>{label}</span>
 }
 
 /** Done / pending / to confirm, as one thin bar. */

@@ -58,7 +58,7 @@ const field = 'w-full rounded-[16px] border border-[var(--line)] bg-[var(--surfa
 const chip = 'hit inline-flex min-h-11 items-center justify-center rounded-full border border-[rgba(255,255,255,0.85)] bg-[linear-gradient(180deg,rgba(255,255,255,0.9),rgba(236,238,245,0.75))] px-4 text-[16px] font-medium text-ink shadow-[inset_0_1px_0_#fff,0_6px_14px_-10px_rgba(30,34,60,0.45),0_0_0_1px_rgba(120,128,156,0.14)]'
 
 /** «Escrita por ti»: the north star the person wrote (not a decision yet: that is the approval). */
-const MineTag = () => <span className="ml-1.5 inline-flex min-h-6 items-center rounded-full bg-[#dff1e8] px-2 py-0.5 align-middle text-[14px] leading-[1.2] font-medium whitespace-nowrap text-[#094d33]">Escrita por ti</span>
+const MineTag = () => <span className="pl-mono ml-1.5 inline-flex min-h-6 items-center rounded-full bg-[#dff1e8] px-2 py-0.5 align-middle text-[14px] leading-[1.2] font-medium whitespace-nowrap text-[#094d33]">Escrita por ti</span>
 
 // ── The scene frame ─────────────────────────────────────────────────────────
 
@@ -107,7 +107,7 @@ function SceneHeader({ k }: { k: number }) {
   return (
     <header className="mb-4" data-testid="scene-header">
       <div className="flex items-center justify-between gap-3">
-        <a href={k > 1 ? sceneHref(k - 1) : '#/'} className="hit -ml-2 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-[16px] text-ink-3" data-testid="scene-back" aria-label={k > 1 ? `Volver a ${SCENES[k - 2]}` : 'Volver al plan de 90 días'}>
+        <a href={k > 1 ? sceneHref(k - 1) : '#/'} className="hit pl-back -ml-2 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-[16px] text-ink-3" data-testid="scene-back" aria-label={k > 1 ? `Volver a ${SCENES[k - 2]}` : 'Volver al plan de 90 días'}>
           <svg aria-hidden viewBox="0 0 16 16" className="size-4">
             <path d="M10 3.5 5.5 8 10 12.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
@@ -115,7 +115,7 @@ function SceneHeader({ k }: { k: number }) {
         </a>
         <button
           type="button"
-          className="hit -mr-2 inline-flex min-h-11 items-center rounded-full px-2 text-[16px] whitespace-nowrap text-ink-3"
+          className="hit pl-back -mr-2 inline-flex min-h-11 items-center rounded-full px-2 text-[16px] whitespace-nowrap text-ink-3"
           data-testid="scene-save"
           onClick={() => {
             set((st) => ({ ...st, notice: 'Borrador guardado mientras el prototipo esté abierto.' }))
@@ -275,17 +275,24 @@ const PURPOSE: Record<string, string> = {
   p3: 'Que el barrio se entere cada mes de lo que pasa en el huerto y en el taller.',
 }
 
-/** The north star opening into three paths: lines of light grow from the orb to each pillar. */
-function Branches() {
-  const { sp } = useSprint()
+/**
+ * The north star opening into three paths: lines of light grow from the orb to each pillar.
+ * With a pillar selected, the other two paths and nodes step back and a light runs down the chosen
+ * one to its node, which comes forward: the movement says where to look (presentation only).
+ */
+function Branches({ selected, onSelect }: { selected?: number | null; onSelect?: (i: number) => void }) {
+  const { s, sp } = useSprint()
   const { running } = useSequence()
   const reveal = useReveal()
+  const still = s.motion === 'reducido'
+  const has = selected !== null && selected !== undefined
+  const ease = [0.22, 1, 0.36, 1] as const
   return (
-    <div className="mx-auto w-full max-w-[380px]" data-testid="pillar-branches" aria-hidden>
-      <div className="flex justify-center">
+    <div className="mx-auto w-full max-w-[380px]" data-testid="pillar-branches" data-selected={has ? selected : ''}>
+      <div className="flex justify-center" aria-hidden>
         <StarOrb size={64} />
       </div>
-      <svg viewBox="0 0 300 64" preserveAspectRatio="none" className="-mt-1 block h-[64px] w-full">
+      <svg viewBox="0 0 300 64" preserveAspectRatio="none" className="-mt-1 block h-[64px] w-full" aria-hidden>
         <defs>
           <linearGradient id="pl-camino-luz" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="rgb(214,206,240)" />
@@ -294,13 +301,44 @@ function Branches() {
           </linearGradient>
         </defs>
         {[50, 150, 250].map((x, i) => (
-          <motion.path key={x} d={`M150 0 C150 34 ${x} 26 ${x} 64`} className="pl-camino" vectorEffect="non-scaling-stroke" initial={running ? { pathLength: 0 } : false} animate={{ pathLength: 1 }} transition={{ delay: 0.12 + i * GAP, duration: 0.5, ease: [0.22, 1, 0.36, 1] }} />
+          <motion.path
+            key={x}
+            d={`M150 0 C150 34 ${x} 26 ${x} 64`}
+            className="pl-camino"
+            vectorEffect="non-scaling-stroke"
+            initial={running ? { pathLength: 0 } : false}
+            animate={{ pathLength: 1, opacity: has && i !== selected ? 0.22 : 1 }}
+            transition={{ pathLength: { delay: 0.12 + i * GAP, duration: 0.5, ease }, opacity: { duration: still ? 0 : 0.35 } }}
+          />
         ))}
+        {has && (
+          <motion.path
+            key={`luz-${selected}`}
+            d={`M150 0 C150 34 ${[50, 150, 250][selected!]} 26 ${[50, 150, 250][selected!]} 64`}
+            className="pl-camino-elegido"
+            vectorEffect="non-scaling-stroke"
+            data-testid="pillar-light"
+            initial={still ? false : { pathLength: 0 }}
+            animate={{ pathLength: 1 }}
+            transition={{ duration: 0.55, ease }}
+          />
+        )}
       </svg>
       <div className="grid grid-cols-3 justify-items-center">
         {sp.pillars.map((p, i) => (
           <span key={p.id} {...reveal(0.4 + i * GAP)}>
-            <PillarNode i={i} size={44} on />
+            <motion.button
+              type="button"
+              aria-label={`Abrir el pilar ${i + 1}: ${p.name}`}
+              aria-pressed={selected === i}
+              onClick={() => onSelect?.(i)}
+              className="hit grid min-h-11 min-w-11 place-items-center rounded-full"
+              data-testid="pillar-node"
+              animate={{ scale: has ? (i === selected ? 1.14 : 0.92) : 1, opacity: has && i !== selected ? 0.5 : 1 }}
+              transition={still ? { duration: 0 } : { type: 'spring', stiffness: 220, damping: 22, delay: i === selected ? 0.38 : 0 }}
+            >
+              <PillarNode i={i} size={44} on={!has || i === selected} />
+            </motion.button>
           </span>
         ))}
       </div>
@@ -308,74 +346,144 @@ function Branches() {
   )
 }
 
+/** The three ways into an opened pillar, kept apart so that looking never turns into editing by accident. */
+type PillarWay = 'explorar' | 'editar' | 'proyectos'
+
+function WayButton({ way, open, onToggle, children }: { way: PillarWay; open: boolean; onToggle: (w: PillarWay) => void; children: ReactNode }) {
+  return (
+    <button type="button" aria-expanded={open} onClick={() => onToggle(way)} data-testid={`pillar-way-${way}`} className="hit flex min-h-12 w-full items-center justify-between gap-3 py-2.5 text-left">
+      <span className="text-[17px] leading-[1.35] font-medium text-ink">{children}</span>
+      <svg aria-hidden viewBox="0 0 16 16" className={`size-5 shrink-0 text-ink-3 transition-transform duration-200 ${open ? 'rotate-90' : ''}`}>
+        <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+  )
+}
+
 function TresPilares() {
   const { s, sp, b, patch, draft } = useSprint()
   const [open, setOpen] = useState<string | null>(null)
+  const [way, setWay] = useState<PillarWay | null>(null)
   const reveal = useReveal()
   const name = (id: string) => s.data.projects.find((p) => p.id === id)?.name ?? id
   const setPillar = (id: string, f: (p: Sprint['pillars'][number]) => Sprint['pillars'][number]) => patch((x) => ({ ...x, pillars: x.pillars.map((q) => (q.id === id ? { ...f(q), from: 'tuya' } : q)) }))
+  const toggle = (id: string) => {
+    setOpen(open === id ? null : id)
+    setWay(null)
+  }
+  const selected = open ? sp.pillars.findIndex((p) => p.id === open) : null
   return (
     <div data-testid="scene-pillars">
-      <Branches />
-      <p {...reveal(0.6, 'mt-5 text-[17px] leading-[1.5] text-ink-2')}>
-        Tu estrella polar, en tres caminos. Abre uno para verlo o cambiarlo.
+      <div {...reveal(0)}>
+        <H1>Tres caminos hacia tu estrella polar</H1>
+      </div>
+      <p {...reveal(GAP, 'mt-3 text-[18px] leading-[1.55] text-ink-2')}>
+        Cada pilar es una parte de lo que quieres conseguir. Toca uno para ver qué busca y cómo te acerca a ella.
         {sp.pillars.some((p) => p.from === 'ia') && <AiTag />}
       </p>
-      <ol className="mt-2" data-testid="pillar-paths">
+      <div {...reveal(GAP * 2, 'mt-7')}>
+        <Branches selected={selected} onSelect={(i) => toggle(sp.pillars[i].id)} />
+      </div>
+      <ol className="mt-6" data-testid="pillar-paths">
         {sp.pillars.map((p, i) => {
           const projects = projectsOfPillar(s.data, sp, p.id)
           const acts = sp.actions.filter((a) => a.pillarId === p.id).length
           const isOpen = open === p.id
           const purpose = b.purposes[p.id] ?? PURPOSE[p.id] ?? ''
+          const purposeMine = b.purposes[p.id] !== undefined || p.from === 'tuya'
+          const flip = (w: PillarWay) => setWay(way === w ? null : w)
           return (
-            <li key={p.id} {...reveal(0.66 + i * GAP, 'border-b border-[var(--line)] last:border-b-0')} data-testid="pillar-path">
-              <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : p.id)} className="hit flex min-h-14 w-full items-start gap-3 py-3 text-left" data-testid="pillar-toggle">
-                <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-[var(--line)] text-[15px] font-semibold text-ink" aria-hidden>
+            <li key={p.id} {...reveal(0.5 + i * GAP, 'border-b border-[var(--line)] last:border-b-0')} data-testid="pillar-path" data-open={isOpen ? 'true' : 'false'}>
+              <button type="button" aria-expanded={isOpen} onClick={() => toggle(p.id)} className={`hit flex min-h-14 w-full items-start gap-3 py-4 text-left transition-opacity duration-300 ${open && !isOpen ? 'opacity-60' : ''}`} data-testid="pillar-toggle">
+                <span className="pl-mono mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-[var(--line)] text-[15px] font-semibold text-ink" aria-hidden>
                   {i + 1}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="pl-title block text-[20px] leading-[1.3] text-ink">{p.name}</span>
-                  <span className="mt-1 block text-[16px] leading-[1.45] text-ink-2">{purpose}</span>
+                  {!isOpen && <span className="mt-1 line-clamp-2 block text-[16px] leading-[1.5] text-ink-2">{purpose}</span>}
                 </span>
                 <svg aria-hidden viewBox="0 0 16 16" className={`mt-1 size-5 shrink-0 text-ink-3 transition-transform duration-200 ${isOpen ? 'rotate-90' : ''}`}>
                   <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </button>
               {isOpen && (
-                <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }} className="pb-4 pl-11" data-testid="pillar-edit">
-                  <label className="block">
-                    <span className="text-[15px] text-ink-3">Nombre del pilar</span>
-                    <input className={`${field} mt-1`} value={p.name} onChange={(e) => setPillar(p.id, (q) => ({ ...q, name: e.target.value }))} />
-                  </label>
-                  <label className="mt-3 block">
-                    <span className="text-[15px] text-ink-3">Para qué sirve</span>
-                    <textarea rows={3} className={`${field} mt-1`} value={purpose} onChange={(e) => draft((x) => ({ ...x, purposes: { ...x.purposes, [p.id]: e.target.value } }))} />
-                  </label>
-                  <p className="mt-3 text-[16px] leading-[1.5] text-ink-2" data-testid="pillar-projects">
-                    {projects.length ? `Reúne ${projects.length === 1 ? 'un proyecto' : `${projects.length} proyectos`}` : 'De ningún proyecto todavía'} · {acts} {acts === 1 ? 'acción' : 'acciones'}
-                  </p>
-                  {projects.length > 0 && (
-                    <p className="mt-1 text-[16px] leading-[1.6] text-ink-3">
-                      Ver el mapa de{' '}
-                      {projects.map((id, k) => (
-                        <span key={id}>
-                          {k > 0 && ', '}
-                          <a href={mapHref(id)} className="hit text-electric underline underline-offset-4">
-                            {name(id)}
-                          </a>
-                        </span>
-                      ))}
-                    </p>
-                  )}
-                  <p className="mt-2 text-[15px] leading-[1.45] text-ink-3">Sus resultados y acciones se ordenan en la escena siguiente.</p>
-                </motion.div>
+                <Sequence id={`pilar-abierto:${p.id}`} length={0.6}>
+                  <PillarOpen
+                    purpose={purpose}
+                    purposeMine={purposeMine}
+                    connection={p.results.feb}
+                    fromAi={p.from === 'ia'}
+                  >
+                    <div className="mt-6 border-t border-[var(--line)]" data-testid="pillar-ways">
+                      <WayButton way="explorar" open={way === 'explorar'} onToggle={flip}>
+                        Explorar este pilar
+                      </WayButton>
+                      {way === 'explorar' && (
+                        <div className="pl-in pb-4" data-testid="pillar-explore">
+                          <p className="text-[16px] leading-[1.5] text-ink-2">Lo que debería quedar hecho al final de cada mes:</p>
+                          <ol className="mt-2 space-y-2">
+                            {MONTHS.map((m) => (
+                              <li key={m.key} className="flex items-baseline gap-3">
+                                <span className="pl-mono w-12 shrink-0 text-[14px] text-ink-3 uppercase">{m.short}</span>
+                                <span className="text-[17px] leading-[1.45] text-ink">{p.results[m.key]}</span>
+                              </li>
+                            ))}
+                          </ol>
+                          <p className="mt-3 text-[15px] leading-[1.5] text-ink-3">
+                            <span className="tabular">{acts}</span> {acts === 1 ? 'acción' : 'acciones'} propuestas. Se ordenan por meses en la escena siguiente.
+                          </p>
+                        </div>
+                      )}
+                      <div className="border-t border-[var(--line)]">
+                        <WayButton way="editar" open={way === 'editar'} onToggle={flip}>
+                          Editar nombre y finalidad
+                        </WayButton>
+                      </div>
+                      {way === 'editar' && (
+                        <div className="pl-in pb-4" data-testid="pillar-edit">
+                          <label className="block">
+                            <span className="text-[15px] text-ink-3">Nombre del pilar</span>
+                            <input className={`${field} mt-1`} value={p.name} onChange={(e) => setPillar(p.id, (q) => ({ ...q, name: e.target.value }))} />
+                          </label>
+                          <label className="mt-3 block">
+                            <span className="text-[15px] text-ink-3">Para qué sirve</span>
+                            <textarea rows={3} className={`${field} mt-1`} value={purpose} onChange={(e) => draft((x) => ({ ...x, purposes: { ...x.purposes, [p.id]: e.target.value } }))} />
+                          </label>
+                        </div>
+                      )}
+                      <div className="border-t border-[var(--line)]">
+                        <WayButton way="proyectos" open={way === 'proyectos'} onToggle={flip}>
+                          Ver proyectos relacionados
+                        </WayButton>
+                      </div>
+                      {way === 'proyectos' && (
+                        <div className="pl-in pb-4" data-testid="pillar-projects">
+                          {projects.length ? (
+                            <ul>
+                              {projects.map((id) => (
+                                <li key={id}>
+                                  <a href={mapHref(id)} className="hit flex min-h-11 items-center justify-between gap-3 py-1 text-[17px] text-electric underline decoration-[color-mix(in_srgb,var(--color-electric)_35%,transparent)] underline-offset-4">
+                                    {name(id)}
+                                    <span className="pl-mono text-[14px] text-ink-3 no-underline">Mapa</span>
+                                  </a>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="text-[16px] leading-[1.5] text-ink-2">De ningún proyecto todavía.</p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </PillarOpen>
+                </Sequence>
               )}
             </li>
           )
         })}
       </ol>
-      <p {...reveal(1, 'mt-3 text-[15px] leading-[1.45] text-ink-3')}>En este prototipo la IA simulada propone siempre estos tres caminos, escribas lo que escribas.</p>
-      <div {...reveal(0.5, 'mt-5')}>
+      <p {...reveal(1, 'mt-4 text-[15px] leading-[1.5] text-ink-3')}>En este prototipo la IA simulada propone siempre estos tres caminos, escribas lo que escribas.</p>
+      <div {...reveal(0.7, 'mt-8')}>
         <Orb testId="scene-next" label="Ordenar en 90 días" hint="Diciembre, enero y febrero" onPress={() => {
             // The path always opens on the panorama with December selected.
             draft((x) => ({ ...x, month: 'dic' }))
@@ -383,6 +491,27 @@ function TresPilares() {
           }}
         />
       </div>
+    </div>
+  )
+}
+
+/** An opened pillar, first level: what it is for and how it brings the north star closer. Nothing to edit yet. */
+function PillarOpen({ purpose, purposeMine, connection, fromAi, children }: { purpose: string; purposeMine: boolean; connection: string; fromAi: boolean; children: ReactNode }) {
+  const reveal = useReveal()
+  return (
+    <div className="pb-5 pl-11" data-testid="pillar-open">
+      <p {...reveal(0.05, 'text-[18px] leading-[1.55] text-ink')} data-testid="pillar-purpose">
+        {purpose}
+        {purposeMine ? <MineTag /> : <AiTag />}
+      </p>
+      <div {...reveal(0.05 + GAP)} data-testid="pillar-connection">
+        <p className="pl-mono mt-5 text-[14px] text-ink-3 uppercase">Hacia tu estrella polar</p>
+        <p className="mt-1.5 text-[17px] leading-[1.55] text-ink-2">
+          Para el 28 de febrero, este camino debería dejar: <span className="font-semibold text-ink">{connection}</span>.
+          {fromAi && <AiTag />}
+        </p>
+      </div>
+      <div {...reveal(0.05 + GAP * 2)}>{children}</div>
     </div>
   )
 }

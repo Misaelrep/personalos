@@ -215,9 +215,12 @@ describe('task context', () => {
   it('every task gets what to do, why and what it implies, without inventing amounts or times', () => {
     for (const t of data.tasks) {
       const b = briefOf(data, t)
-      for (const text of [b.hacer, b.porque, b.implica]) {
+      // «Qué hacer» is left empty only when it would repeat the title (the title already says it).
+      if (!b.hacer) expect(/^(Revisar|Documentar|Probar|Cerrar)\b/.test(t.title)).toBe(false)
+      for (const text of [b.hacer, b.porque, b.implica].filter(Boolean)) {
         expect(text.length).toBeGreaterThan(10)
-        const withoutTitles = data.tasks.filter((x) => x.projectId === t.projectId).reduce((acc, x) => acc.split(x.title).join('').split(x.title.replace(/^\S+\s+/, '').toLowerCase()).join(''), text)
+        // Counts of waiting tasks come from the dossier's dependencies, not from invention.
+        const withoutTitles = data.tasks.filter((x) => x.projectId === t.projectId).reduce((acc, x) => acc.split(x.title).join('').split(x.title.replace(/^\S+\s+/, '').toLowerCase()).join(''), text.replace(/\b\d+ tareas esperan\b/g, ''))
         expect(withoutTitles).not.toMatch(/\d|€|\$|\bhoras?\b|\bminutos?\b/)
       }
     }

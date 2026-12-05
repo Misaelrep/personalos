@@ -1,5 +1,6 @@
 import type { ProjectsData, Task } from '../domain/types'
-import { blockOfTask, projectMap } from './mapa-modelo'
+import { blockOfTask, projectMap, taskNode } from './mapa-modelo'
+import { formOf } from './redaccion'
 
 /**
  * PROTOTYPE · Context for a task, so it can be started without researching
@@ -12,9 +13,12 @@ import { blockOfTask, projectMap } from './mapa-modelo'
  */
 
 export interface Brief {
+  /** Empty when it would only repeat the title. */
   hacer: string
   porque: string
   implica: string
+  /** «porque» is a question for the person, not an explanation: the dossier does not say enough. */
+  question?: boolean
 }
 
 const WRITTEN: Record<string, Brief> = {
@@ -63,11 +67,51 @@ function baseOf(data: ProjectsData, t: Task): Task | undefined {
   return data.tasks.find((x) => x.projectId === t.projectId && x.id !== t.id && objectOf(x.title).toLowerCase() === obj && !/^(Revisar|Documentar|Probar|Cerrar)\b/.test(x.title))
 }
 
-const FOLLOW: Record<string, (obj: string, base?: string) => Omit<Brief, 'porque'> & { porque: (base?: string) => string }> = {
-  Revisar: (obj) => ({ hacer: `Comprobar que ${obj} quedó como se esperaba y anotar lo que haya que corregir.`, implica: 'Mirar el resultado, compararlo con lo que se pedía, apuntar los ajustes y decidir si se da por bueno.', porque: (b) => (b ? `Asegura que «${b}» sirve antes de construir encima.` : 'Asegura que el trabajo sirve antes de construir encima.') }),
-  Documentar: (obj) => ({ hacer: `Dejar por escrito ${obj}, para que otra persona lo entienda sin preguntarte.`, implica: 'Escribir lo esencial con un ejemplo, guardarlo junto al resto del proyecto y avisar de dónde está.', porque: (b) => (b ? `Lo hecho en «${b}» no se pierde ni depende de tu memoria.` : 'Lo hecho no se pierde ni depende de tu memoria.') }),
-  Probar: (obj) => ({ hacer: `Probar ${obj} en condiciones reales y anotar qué falla.`, implica: 'Seguir los pasos como lo haría quien lo va a usar, apuntar cada fallo y repetir la prueba tras corregir.', porque: (b) => (b ? `Confirma que «${b}» funciona fuera del papel.` : 'Confirma que funciona fuera del papel.') }),
-  Cerrar: (obj) => ({ hacer: `Dar por terminado ${obj} y dejar recogido lo pendiente.`, implica: 'Revisar que no queda nada abierto, anotar lo que pasa a otra tarea y archivar lo que ya no se usa.', porque: () => 'Cerrar bien evita que el trabajo vuelva a abrirse sin querer.' }),
+/** ««X» espera a esta tarea» / «3 tareas esperan a esta tarea, como «X»»: only what the dossier says. */
+function waitersText(waiters: Task[], what: string): string | undefined {
+  if (!waiters.length) return undefined
+  return waiters.length === 1 ? `«${waiters[0].title}» espera a ${what}.` : `${waiters.length} tareas esperan a ${what}, como «${waiters[0].title}».`
+}
+
+/** Follow-up tasks: what to do and why, from the task they follow (base) and the tasks that wait for them. */
+function follow(verb: string, t: Task, obj: string, base: Task | undefined, waiters: Task[]): Brief | undefined {
+  const plural = (() => {
+    const f = formOf(obj)
+    return typeof f === 'object' && f.plural
+  })()
+  const after = waitersText(waiters, `esta ${verb === 'Revisar' ? 'revisión' : 'tarea'}`)
+  const on = base ? `«${base.title}»` : obj
+  switch (verb) {
+    case 'Revisar':
+      return {
+        hacer: base ? `Revisar lo hecho en «${base.title}» frente a lo que se pedía y anotar qué hay que corregir.` : `${t.title} frente a lo que se pedía y anotar qué hay que corregir.`,
+        implica: 'Mirar el resultado, compararlo con lo que se pedía, apuntar los ajustes y decidir si se da por bueno.',
+        ...(after
+          ? { porque: `${after} Revisar ahora evita que un error en ${on} pase a lo que viene después.` }
+          : base
+            ? { porque: `Confirma que lo hecho en «${base.title}» sirve para lo que se pedía antes de darlo por terminado.` }
+            : { porque: 'El dossier no dice qué depende de esta revisión. ¿Qué tendría que quedar comprobado para darla por buena?', question: true }),
+      }
+    case 'Documentar':
+      return {
+        hacer: `Escribir lo esencial sobre ${obj} para que otra persona pueda entenderlo sin preguntarte.`,
+        implica: 'Escribir lo esencial con un ejemplo, guardarlo junto al resto del proyecto y avisar de dónde está.',
+        porque: [base ? `Lo hecho en «${base.title}» queda escrito y no depende de tu memoria.` : `Lo que sabes sobre ${obj} queda escrito y no depende de tu memoria.`, after].filter(Boolean).join(' '),
+      }
+    case 'Probar':
+      return {
+        hacer: `Probar ${obj} en condiciones reales y anotar qué falla.`,
+        implica: 'Seguir los pasos como lo haría quien lo va a usar, apuntar cada fallo y repetir la prueba tras corregir.',
+        porque: [base ? `Confirma que lo hecho en «${base.title}» funciona fuera del papel.` : `Confirma que ${obj} ${plural ? 'funcionan' : 'funciona'} fuera del papel.`, after].filter(Boolean).join(' '),
+      }
+    case 'Cerrar':
+      return {
+        hacer: `Dar por cerrado el trabajo sobre ${obj} y dejar recogido lo pendiente.`,
+        implica: 'Revisar que no queda nada abierto, anotar lo que pasa a otra tarea y archivar lo que ya no se usa.',
+        porque: ['Cerrar bien evita que el trabajo vuelva a abrirse sin querer.', after].filter(Boolean).join(' '),
+      }
+  }
+  return undefined
 }
 
 const VERB: Record<string, string> = {
@@ -102,12 +146,10 @@ export function briefOf(data: ProjectsData, t: Task): Brief {
   const verb = t.title.split(/\s+/)[0]
   const obj = lc(objectOf(t.title))
   const block = blockOfTask(projectMap(data, t.projectId), t.id)
+  const waiters = taskNode(data, t).unlocks
+  const f = follow(verb, t, obj, baseOf(data, t), waiters)
+  if (f) return f
   const blockWhy = block ? `Forma parte de «${block.name}»: ${lc(block.purpose).replace(/\.$/, '')}.` : 'Forma parte del proyecto.'
-  const follow = FOLLOW[verb]
-  if (follow) {
-    const base = baseOf(data, t)
-    const f = follow(obj, base?.title)
-    return { hacer: f.hacer, implica: f.implica, porque: f.porque(base?.title) }
-  }
-  return { hacer: `${t.title}.`, implica: VERB[verb] ?? (block?.implies ?? 'Leer la tarea en el dossier y decidir el siguiente paso concreto.'), porque: blockWhy }
+  // No «qué hacer» that only repeats the title: the title already says it.
+  return { hacer: '', implica: VERB[verb] ?? (block?.implies ?? 'Leer la tarea en el dossier y decidir el siguiente paso concreto.'), porque: [blockWhy, waitersText(waiters, 'esta tarea')].filter(Boolean).join(' ') }
 }

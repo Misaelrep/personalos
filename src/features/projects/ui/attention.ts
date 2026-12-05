@@ -147,14 +147,20 @@ export function causeText(c: Cause): string {
 /**
  * What keeps blocked tasks from moving (F03), so a summary never attributes to
  * other tasks a block that comes from a condition, or the other way round.
- * `tareas`: only other tasks. `condiciones`: only conditions or discarded work.
- * `varias`: tasks with different causes, or one task with several.
+ * `tareas`: only other tasks, with no other way out. `condiciones`: only
+ * conditions or discarded work. `varias`: anything else, said neutrally: tasks
+ * with different causes, one task with several, or an alternative («alguna»)
+ * that a condition or an unknown ID can also satisfy (finishing the task there
+ * is one way out, not a must).
  */
 export type BlockSummary = 'tareas' | 'condiciones' | 'varias'
 
+/** A wait that only finishing other tasks can end: required tasks, and alternatives that are all tasks. */
+const onlyTasks = (c: Cause) => c.kind === 'espera' && c.groups.every((g) => g.every((w) => w.kind === 'tarea'))
+
 export function blockSummary(causes: Cause[][]): BlockSummary | undefined {
   if (!causes.length) return undefined
-  const kinds = new Set(causes.map((cs) => (cs.every((c) => c.kind === 'espera') ? 'tareas' : cs.some((c) => c.kind === 'espera') ? 'varias' : 'condiciones')))
+  const kinds = new Set(causes.map((cs) => (cs.every(onlyTasks) ? 'tareas' : cs.some((c) => c.kind === 'espera') ? 'varias' : 'condiciones')))
   return kinds.size === 1 ? ([...kinds][0] as BlockSummary) : 'varias'
 }
 

@@ -26,6 +26,25 @@ const ALLOWED = {
   // P2-R1.4 · Recuperar dentro de PROYECTOS sobre su almacén operativo: solo la interfaz y sus pruebas. El motor
   // (store/*.ts) no cambia: se comprueba aparte. Más la página de estado de la wiki.
   p2r14: ['src/features/projects/', 'e2e/projects/', '02-DOCS/wiki/proyectos/estado.md', ...SHARED],
+  // P90-1 · Capa de orientación de solo lectura, sobre E1 (compárese con la cabeza del PR #8: c49329e). Solo
+  // estas pantallas y su demostración: el motor (domain/), el almacén (store/), la importación (import/),
+  // attention.ts, view.ts y TaskView.tsx no cambian.
+  p901: [
+    'src/features/projects/ui/orientacion.ts',
+    'src/features/projects/ui/OrientationParts.tsx',
+    'src/features/projects/ui/MapView.tsx',
+    'src/features/projects/ui/ReadingView.tsx',
+    'src/features/projects/ui/Overview.tsx',
+    'src/features/projects/ui/ProjectView.tsx',
+    'src/features/projects/ui/ProjectsApp.tsx',
+    'src/features/projects/demo/p90.tsx',
+    'src/features/projects/demo/p90-data.ts',
+    'src/features/projects/orientacion.test.ts',
+    'e2e/projects/check-build.mjs',
+    'demo-p90.html',
+    'vite.config.ts',
+    ...SHARED,
+  ],
 }
 // Never, in any package of PROYECTOS.
 const FORBIDDEN = ['src/features/learn/', 'src/data/routine/', 'src/state/', 'src/domain/', 'src/features/focus/', 'src/features/week/', 'src/features/today/', 'src/features/dayscape/', 'src/features/entry/']

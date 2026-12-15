@@ -6,6 +6,7 @@ import type { ProjectsData, Task } from '../domain/types'
 import { dateTime, REQUIREMENT_STATE_LABEL, shortHash, STAGE_HINT, STAGE_LABEL } from './labels'
 import { Card, Empty, Field, Mono, RowLink, Section, StageChip, Title, TopBar } from './parts'
 import { BLOCK_SUMMARY_TEXT, causeText, explain, projectAttention, situationText, waitersOf } from './attention'
+import { mapHref } from './MapView'
 import { projectSummary, STAGES, stageOf } from './view'
 
 /**
@@ -87,6 +88,13 @@ export function ProjectView({ data, projectId }: { data: ProjectsData; projectId
                 .join(' · ')}
         </p>
       </Card>
+
+      <div className="mt-2 surface-quiet overflow-hidden rounded-[18px]">
+        <RowLink href={mapHref(project.id)} testId="go-map">
+          <p className="text-[15px] text-ink">Mapa del proyecto</p>
+          <p className="text-[12.5px] text-ink-3">Objetivo, resultados y áreas del dossier, con una ficha por tarea</p>
+        </RowLink>
+      </div>
 
       <Section label="Necesita tu decisión">
         {decide === 0 ? (

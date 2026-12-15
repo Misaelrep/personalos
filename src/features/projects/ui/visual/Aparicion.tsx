@@ -75,3 +75,6 @@ export function Step({ at, children, className = '', testId }: { at: number; chi
     </div>
   )
 }
+
+/** Whether the surrounding sequence is still playing (for lines that draw themselves while it runs). */
+export const useRunning = () => useContext(SeqContext).running

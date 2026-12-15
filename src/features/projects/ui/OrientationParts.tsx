@@ -177,6 +177,13 @@ export function PeriodCard({ today, cycle }: { today: string; cycle: Cycle }) {
         <p className="mt-2 text-[14px] leading-[1.45] text-ink-3" data-testid="period-cycle">
           El ciclo ya registrado ({shortDate(cycle.start)} – {shortDate(cycle.end)}) es otro y sigue igual.
         </p>
+        {/* P90-1B · The design of the sprint, scene by scene: read-only in ELYUM (nothing to approve yet). */}
+        <a href="#/sprint" className="hit mt-3 flex min-h-11 items-center justify-between gap-3 border-t border-[var(--line)] pt-3 text-[16px] font-medium text-electric" data-testid="period-sprint">
+          Ver el diseño del sprint de 90 días
+          <svg aria-hidden viewBox="0 0 16 16" className="size-4 shrink-0">
+            <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </a>
       </div>
     </section>
   )

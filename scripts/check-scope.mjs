@@ -61,6 +61,10 @@ const ALLOWED = {
     'src/features/projects/ui/parts.tsx',
     'src/features/projects/demo/p90.tsx',
     'e2e/projects/check-build.mjs',
+    // The 90-day sprint design (same widening): read-only scenes in ELYUM, the interactive walk in the demo only.
+    'src/features/projects/ui/sprint/',
+    'src/features/projects/demo/sprint/',
+    'src/features/projects/sprint.test.ts',
     // Silver Flow as ELYUM's shared background (Misael widened the scope, 15 dic 2026): the shared
     // atmosphere only, never the logic of HOY, SEMANA, FOCUS or APRENDER.
     'src/atmosphere/Atmosphere.tsx',

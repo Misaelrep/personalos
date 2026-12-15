@@ -14,6 +14,7 @@ import { operationalTarget } from './restoreTarget'
 import { ReviewView } from './ReviewView'
 import { useProjects } from './useProjects'
 import { WriteProvider } from './write'
+import { SprintLectura } from './sprint/Lectura'
 import { PlatinoFondo, PlatinoScreen, platinoClass } from './visual/Platino'
 
 /**
@@ -26,6 +27,7 @@ import { PlatinoFondo, PlatinoScreen, platinoClass } from './visual/Platino'
  *   #/tarea/<id>       TAREA
  *   #/mapa/<id>        MAPA DEL PROYECTO (P90-1, solo lectura)
  *   #/ficha/<id>       FICHA DE LECTURA de una tarea (P90-1, solo lectura)
+ *   #/sprint  #/sprint/1…5   DISEÑO DEL SPRINT DE 90 DÍAS (P90-1B, solo lectura: «Por definir»)
  *   #/importar  #/exportar  #/prueba-iphone
  *   #/semana           REVISIÓN SEMANAL (P4b)
  *   #/nuevo-proyecto   NUEVO PROYECTO (P4b)
@@ -39,6 +41,7 @@ type Route =
   | { kind: 'tarea'; id: string }
   | { kind: 'mapa'; id: string }
   | { kind: 'ficha'; id: string }
+  | { kind: 'sprint'; n: number }
   | { kind: 'importar' }
   | { kind: 'exportar' }
   | { kind: 'prueba' }
@@ -53,6 +56,8 @@ export function parseRoute(hash: string): Route {
   if (a === 'tarea' && b) return { kind: 'tarea', id: decodeURIComponent(b) }
   if (a === 'mapa' && b) return { kind: 'mapa', id: decodeURIComponent(b) }
   if (a === 'ficha' && b) return { kind: 'ficha', id: decodeURIComponent(b) }
+  // P90-1B · The 90-day sprint: #/sprint (entry) and #/sprint/1…5 (its scenes).
+  if (a === 'sprint') return { kind: 'sprint', n: Math.max(0, Math.min(5, Number.parseInt(b ?? '0', 10) || 0)) }
   if (a === 'importar') return { kind: 'importar' }
   if (a === 'exportar') return { kind: 'exportar' }
   if (a === 'prueba-iphone') return { kind: 'prueba' }
@@ -161,6 +166,7 @@ export function ProjectsApp({ embedded = false, test }: { embedded?: boolean; te
   else if (route.kind === 'tarea') body = <TaskView data={s.data} taskId={route.id} />
   else if (route.kind === 'mapa') body = <MapView data={s.data} projectId={route.id} />
   else if (route.kind === 'ficha') body = <ReadingView data={s.data} taskId={route.id} />
+  else if (route.kind === 'sprint') body = <SprintLectura n={route.n} cycle={s.data.cycle} />
   else if (route.kind === 'semana') body = <ReviewView data={s.data} />
   else if (route.kind === 'nuevo-proyecto') body = <NewProjectView data={s.data} />
   else

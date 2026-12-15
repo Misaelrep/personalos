@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { Tone } from './presets'
 import './metal.css'
 
@@ -13,10 +13,15 @@ import './metal.css'
  * Energy (iPhone, installed app):
  *  - drawn at half the screen's CSS resolution (the surface is soft; the browser scales it up),
  *    at most 30 frames per second, with a low-power context;
- *  - paused while the page is hidden and while another screen covers the atmosphere (SEMANA);
+ *  - paused while the page is hidden;
  *  - one still frame when movement is not «completo» (ELYUM's «sutil» and «reducido», and the
  *    system's reduced-motion setting, which selects «reducido»).
  * If WebGL is not available, the CSS pearl underneath (metal.css) stays: a static fallback.
+ *
+ * SEMANA (audit of 5d3b4af, point 4): once the week covers HOY (`data-semana-cover`), HOY's halos and
+ * light stay hidden as before, but the metal shows under the week's translucent ivory ground (metal.css).
+ * The week speaks dark ink on light at any hour, so under it the metal is always the light tone, switched
+ * without easing at the moments the week fully covers HOY and leaves it, so the switch is never seen.
  *
  * Legibility: in the light tone the surface never goes darker than a light silver (the prototype's
  * «floor») and reflections calm down in the upper, reading part of the screen. In ELYUM's deep tone
@@ -108,6 +113,8 @@ void main(){
 /** Finish B (liquid metal) and reading level «limpio» of the prototype: a lighter, sober platinum. */
 const FINISH = { wave: 1.0, iri: 0.5, contrast: 1.0, gloss: 26, speed: 0.56 }
 const LEVEL = { veil: 0.34, speed: 0.55, floor: 0.75, read: 0.55 }
+/** Under SEMANA: a paler pearl (more veil, a lighter floor), so the week's ink keeps the contrast it had on ivory. */
+const WEEK = { veil: 0.52, floor: 0.88 }
 
 const rgb = (hex: string): [number, number, number] => {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim())
@@ -118,12 +125,31 @@ const rgb = (hex: string): [number, number, number] => {
 
 type MetalWindow = Window & { __metalFrames?: number; __metalSeek?: (t: number) => void }
 
-export function MetalLiquido({ tone, base, still }: { tone: Tone; base: string; still: boolean }) {
+/** Whether SEMANA fully covers HOY's atmosphere (the attribute SEMANA sets; read only, never written here). */
+const coverSubscribe = (cb: () => void) => {
+  const watch = new MutationObserver(cb)
+  watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-semana-cover'] })
+  return () => watch.disconnect()
+}
+const coverNow = () => document.documentElement.hasAttribute('data-semana-cover')
+const useWeekCover = () => useSyncExternalStore(coverSubscribe, coverNow, () => false)
+
+export function MetalLiquido({ tone: atmosphereTone, base, still }: { tone: Tone; base: string; still: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
+  const week = useWeekCover()
+  // Under SEMANA the metal is always light: the week's own tone, whatever the hour.
+  const tone: Tone = week ? 'light' : atmosphereTone
   // Read by the running loop without restarting it.
-  const live = useRef({ tone, base, still })
-  live.current = { tone, base, still }
+  const live = useRef({ tone, base, still, week })
+  live.current = { tone, base, still, week }
   const kick = useRef<() => void>(() => {})
+  // Entering or leaving the week's cover changes the tone at once: it happens under an opaque screen.
+  const snap = useRef(false)
+  const lastWeek = useRef(week)
+  if (lastWeek.current !== week) {
+    lastWeek.current = week
+    snap.current = true
+  }
 
   useEffect(() => {
     const cv = canvas.current
@@ -159,8 +185,6 @@ export function MetalLiquido({ tone, base, still }: { tone: Tone; base: string; 
     g.uniform1f(U.iri, FINISH.iri)
     g.uniform1f(U.contrast, FINISH.contrast)
     g.uniform1f(U.gloss, FINISH.gloss)
-    g.uniform1f(U.veil, LEVEL.veil)
-    g.uniform1f(U.floor, LEVEL.floor)
     g.uniform1f(U.read, LEVEL.read)
 
     const size = () => {
@@ -172,8 +196,6 @@ export function MetalLiquido({ tone, base, still }: { tone: Tone; base: string; 
         g.viewport(0, 0, w, h)
       }
     }
-    const root = document.documentElement
-    const covered = () => root.hasAttribute('data-semana-cover')
     // Surface time advances only while it moves, so a pause never jumps.
     let surface = 7.5
     // The tone eases between light and deep like the atmosphere's own colours (≈ 1,8 s), never with a cut.
@@ -187,6 +209,8 @@ export function MetalLiquido({ tone, base, still }: { tone: Tone; base: string; 
       g.uniform2f(U.res, cv.width, cv.height)
       g.uniform1f(U.time, surface)
       g.uniform1f(U.deep, deep)
+      g.uniform1f(U.veil, live.current.week ? WEEK.veil : LEVEL.veil)
+      g.uniform1f(U.floor, live.current.week ? WEEK.floor : LEVEL.floor)
       g.uniform3f(U.base, ground[0], ground[1], ground[2])
       g.drawArrays(g.TRIANGLES, 0, 3)
       const w = window as MetalWindow
@@ -197,12 +221,12 @@ export function MetalLiquido({ tone, base, still }: { tone: Tone; base: string; 
       const goal = rgb(live.current.base)
       return Math.abs(deep - target) > 0.002 || goal.some((v, i) => Math.abs(v - ground[i]) > 0.002)
     }
-    const moving = () => !live.current.still && !document.hidden && !covered()
+    const moving = () => !live.current.still && !document.hidden
     const tick = (now: number) => {
       raf = 0
       const dt = Math.min(0.1, (now - last) / 1000)
       last = now
-      if (document.hidden || covered()) return
+      if (document.hidden) return
       const turning = easing()
       if (!moving() && !turning) return
       if (moving()) surface += dt * FINISH.speed * LEVEL.speed
@@ -220,7 +244,8 @@ export function MetalLiquido({ tone, base, still }: { tone: Tone; base: string; 
       raf = requestAnimationFrame(tick)
     }
     const start = () => {
-      if (live.current.still) {
+      if (live.current.still || snap.current) {
+        snap.current = false
         deep = live.current.tone === 'deep' ? 1 : 0
         ground = rgb(live.current.base)
       }
@@ -236,25 +261,22 @@ export function MetalLiquido({ tone, base, still }: { tone: Tone; base: string; 
       surface = t
       draw()
     }
-    const watch = new MutationObserver(start)
-    watch.observe(root, { attributes: true, attributeFilter: ['data-semana-cover'] })
     document.addEventListener('visibilitychange', start)
     window.addEventListener('resize', start)
     start()
     cv.dataset.webgl = 'true'
     return () => {
       cancelAnimationFrame(raf)
-      watch.disconnect()
       document.removeEventListener('visibilitychange', start)
       window.removeEventListener('resize', start)
       delete cv.dataset.webgl
     }
   }, [])
 
-  useEffect(() => kick.current(), [tone, base, still])
+  useEffect(() => kick.current(), [tone, base, still, week])
 
   return (
-    <div aria-hidden className="atmo-metal" data-tone={tone} data-still={still ? 'true' : 'false'} data-testid="metal">
+    <div aria-hidden className="atmo-metal" data-tone={tone} data-still={still ? 'true' : 'false'} data-week={week ? 'true' : 'false'} data-testid="metal">
       <canvas ref={canvas} className="atmo-metal-canvas" />
     </div>
   )

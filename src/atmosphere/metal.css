@@ -33,3 +33,26 @@
 :root:not([data-tone='deep']) .atmo-metal ~ .atmo-halos { opacity: 0.42 !important; }
 :root:not([data-tone='deep']) .atmo-metal ~ .atmo-light .light-veil { opacity: 0.8; }
 :root:not([data-tone='deep']) .atmo-metal ~ .atmo-light .light-mist { opacity: 0.5; }
+
+/*
+ * SEMANA (audit of 5d3b4af, point 4). Once the week fully covers HOY (`data-semana-cover`, set by SEMANA
+ * after its entrance), HOY's halos, light and particles stay hidden as before, and only the metal is painted
+ * again, always in its light tone (MetalLiquido.tsx). SEMANA's ivory ground then becomes translucent so the
+ * platinum moves under the week's veils; the veils, the days and their dark ink stay exactly as they were.
+ * Before the cover and while leaving, the ground is opaque: nothing of HOY shows through the change.
+ */
+/* The header band (week range, day and time, small ink) keeps the opaque ivory: the metal opens below it. */
+@property --sm-metal {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+:root[data-semana-cover] .atmo .atmo-metal { visibility: visible; }
+.semana .sm-ground {
+  --sm-metal: 0;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 150px, rgba(0, 0, 0, calc(1 - var(--sm-metal))) 270px);
+  mask-image: linear-gradient(to bottom, #000 0, #000 150px, rgba(0, 0, 0, calc(1 - var(--sm-metal))) 270px);
+  transition: --sm-metal 1.4s var(--ease-astral, ease);
+}
+:root[data-semana-cover] .semana .sm-ground { --sm-metal: 0.35; }
+:root[data-motion='reducido'] .semana .sm-ground { transition: none; }

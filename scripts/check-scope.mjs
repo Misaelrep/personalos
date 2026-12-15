@@ -45,6 +45,24 @@ const ALLOWED = {
     'vite.config.ts',
     ...SHARED,
   ],
+  // P90-1B · Primera versión visual (Silver Flow, Orb Experience, Floating Platinum, IBM Plex) sobre P90-1
+  // (main 07a68d1). Solo presentación: orientacion.ts, attention.ts, view.ts, TaskView.tsx, domain/,
+  // store/ e import/ no cambian, ni la lógica ni los datos de la demostración (p90-data.ts).
+  p901b: [
+    'src/features/projects/ui/visual/',
+    'src/features/projects/ui/fuentes/',
+    'src/features/projects/ui/platino.css',
+    'src/features/projects/ui/OrientationParts.tsx',
+    'src/features/projects/ui/MapView.tsx',
+    'src/features/projects/ui/ReadingView.tsx',
+    'src/features/projects/ui/Overview.tsx',
+    'src/features/projects/ui/ProjectView.tsx',
+    'src/features/projects/ui/ProjectsApp.tsx',
+    'src/features/projects/ui/parts.tsx',
+    'src/features/projects/demo/p90.tsx',
+    'e2e/projects/check-build.mjs',
+    ...SHARED,
+  ],
 }
 // Never, in any package of PROYECTOS.
 const FORBIDDEN = ['src/features/learn/', 'src/data/routine/', 'src/state/', 'src/domain/', 'src/features/focus/', 'src/features/week/', 'src/features/today/', 'src/features/dayscape/', 'src/features/entry/']

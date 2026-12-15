@@ -1,0 +1,325 @@
+/*
+ * P90-1B · Floating Platinum for PROYECTOS, ported from the approved prototype (e8c771b, prototipo/platino.css).
+ * Everything hangs from `.proyectos-platino`, the root of the PROYECTOS section: HOY, SEMANA, FOCUS and
+ * APRENDER keep their own letters and surfaces.
+ *
+ * Not ported in this first version (a visual-review decision, not yet approved): the liquid-metal
+ * background (metal-liquido.tsx, `.pl-ambient`) and the white text halo that only made sense over it.
+ * The section keeps ELYUM's atmosphere behind it; only surfaces, cards, letters, orbs and the map change.
+ *
+ * Movement: only transform and opacity, so Safari composes it on the GPU. With reduced movement
+ * (the system setting or ELYUM's own level, `:root[data-motion='reducido']`) everything is still.
+ */
+
+/* ── Typography: two local families, SIL OFL 1.1 (fuentes/OFL.txt, fuentes/OFL-plex-sans.txt) ──
+   IBM Plex Sans carries the reading: 600 titles · 400 explanations · 500 actions.
+   IBM Plex Mono carries the structure: labels, numbers, IDs, states, origins, back links. */
+@font-face { font-family: 'IBM Plex Sans'; font-style: normal; font-weight: 400; font-display: swap; src: url('./fuentes/ibm-plex-sans-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Sans'; font-style: normal; font-weight: 500; font-display: swap; src: url('./fuentes/ibm-plex-sans-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Sans'; font-style: normal; font-weight: 600; font-display: swap; src: url('./fuentes/ibm-plex-sans-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('./fuentes/ibm-plex-mono-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url('./fuentes/ibm-plex-mono-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 600; font-display: swap; src: url('./fuentes/ibm-plex-mono-latin-600-normal.woff2') format('woff2'); }
+
+.proyectos-platino,
+.proyectos-platino .font-display,
+.proyectos-platino button,
+.proyectos-platino input,
+.proyectos-platino textarea,
+.proyectos-platino select {
+  font-family: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+/* Structure in Mono: labels (uppercase), IDs, numbers, origin tags, tabs, back links. */
+.proyectos-platino .pl-mono,
+.proyectos-platino .font-mono,
+.proyectos-platino .uppercase,
+.proyectos-platino .tabular,
+.proyectos-platino [role='tab'],
+.proyectos-platino .pl-back {
+  font-family: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0;
+}
+/* ELYUM's spaced label (components/ui/Label) becomes the prototype's Mono label: 14 px, no wide spacing. */
+.proyectos-platino .label-spaced {
+  font-family: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 14px;
+  line-height: 1.3;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+.proyectos-platino {
+  overflow-wrap: break-word;
+  letter-spacing: 0;
+}
+.proyectos-platino h1,
+.proyectos-platino .pl-title { font-weight: 600; letter-spacing: -0.015em; }
+/* Titles in plain ink, as in the prototype: no reflection gradient inside the letters. */
+.proyectos-platino .display-reflection { background: none; color: var(--ink); }
+.proyectos-platino .uppercase { letter-spacing: 0.03em; }
+
+/* ── Floating Platinum, light tone only ───────────────────────────────────
+   In ELYUM's deep tone (evening, Focus) the section keeps the app's own dark surfaces and inks:
+   these pearl surfaces and dark inks are made for a light ground. */
+:root:not([data-tone='deep']) .proyectos-platino {
+  --glass: linear-gradient(180deg, rgba(250, 250, 254, 0.7) 0%, rgba(242, 242, 249, 0.6) 60%, rgba(238, 237, 248, 0.62) 100%);
+  --glass-quiet: linear-gradient(180deg, rgba(250, 250, 254, 0.56) 0%, rgba(242, 242, 249, 0.46) 100%);
+  --glass-border: rgba(255, 255, 255, 0.5);
+  --glass-rim: linear-gradient(145deg, rgba(255, 255, 255, 0.98), rgba(190, 196, 216, 0.38) 38%, rgba(255, 255, 255, 0.3) 62%, rgba(var(--pl-lavender), 0.6));
+  --glass-sheen: linear-gradient(118deg, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0) 36%), radial-gradient(ellipse 80% 40% at 100% 0%, rgba(var(--pl-lavender), 0.14), transparent 70%);
+  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 26px 48px -32px rgba(30, 34, 60, 0.22);
+  --glass-shadow-quiet: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 18px 36px -30px rgba(30, 34, 60, 0.18);
+  --surface-quiet: rgba(252, 252, 255, 0.72);
+  /* Secondary inks dark enough for 4.5:1 on every surface. The hierarchy comes from size and weight. */
+  --ink-2: #2c3850;
+  --ink-3: #343c50;
+  --ink-4: #4a5268;
+  /* Links and accents in a deep blue (≥ 4.5:1); the bright electric stays in the light itself. */
+  --color-electric: #15378a;
+}
+.proyectos-platino {
+  --pl-lavender: 214, 206, 240;
+  --pl-blue: 200, 216, 238;
+  --pl-pink: 242, 218, 220;
+}
+
+/* Deep tone: the state chips keep their hue, light enough to read on the dark surfaces. */
+:root[data-tone='deep'] .proyectos-platino {
+  --color-electric: #9cc0ff;
+  /* Secondary inks raised so labels and notes keep 4.5:1 on the dark surfaces too. */
+  --ink-2: rgba(234, 242, 255, 0.86);
+  --ink-3: rgba(234, 242, 255, 0.76);
+  --ink-4: rgba(234, 242, 255, 0.66);
+}
+:root[data-tone='deep'] .proyectos-platino .pl-pill { background: rgba(234, 242, 255, 0.1); border-color: rgba(234, 242, 255, 0.22); box-shadow: none; }
+:root[data-tone='deep'] .proyectos-platino span[data-origin] { background: rgba(234, 242, 255, 0.1); }
+:root[data-tone='deep'] .proyectos-platino span[data-origin='por-definir'] { background: rgba(232, 200, 143, 0.16); color: #f3dcae; }
+:root[data-tone='deep'] .proyectos-platino span[data-origin='calculo'] { background: rgba(156, 192, 255, 0.14); }
+:root[data-tone='deep'] .proyectos-platino [data-stage='bloqueada'] { color: #ffc29a; }
+:root[data-tone='deep'] .proyectos-platino [data-stage='por-verificar'] { color: #d2c4ff; }
+:root[data-tone='deep'] .proyectos-platino [data-stage='lista'] { color: #a9c8ff; }
+:root[data-tone='deep'] .proyectos-platino [data-mode='solo-lectura'] { color: #ffc29a; }
+
+/* Controls: every press and state change eases; nothing jumps. */
+.proyectos-platino a.hit,
+.proyectos-platino button,
+.proyectos-platino summary {
+  transition: transform 0.18s ease, box-shadow 0.25s ease, background-color 0.25s ease, opacity 0.2s ease, color 0.2s ease;
+}
+.proyectos-platino :focus-visible {
+  outline: 2px solid var(--color-electric);
+  outline-offset: 3px;
+}
+
+/* Tabs: a brushed-metal track with a polished pearl for the active one. */
+:root:not([data-tone='deep']) .proyectos-platino [role='tablist'] {
+  background: linear-gradient(180deg, rgba(150, 156, 178, 0.28), rgba(190, 195, 212, 0.22));
+  box-shadow: inset 0 1px 2px rgba(40, 46, 80, 0.14), 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+:root:not([data-tone='deep']) .proyectos-platino [role='tab'][aria-selected='true'] {
+  background: linear-gradient(180deg, #ffffff 0%, #f1f2f7 100%);
+  box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(255, 255, 255, 0.9), 0 6px 14px -6px rgba(30, 34, 60, 0.35), 0 1px 2px rgba(30, 34, 60, 0.15);
+}
+
+/* ── Platinum objects: polished platinum under one studio light ───────────── */
+
+.proyectos-platino .pl-orb {
+  position: relative;
+  isolation: isolate;
+  border-radius: 9999px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 15% 10% at 30% 19%, rgba(255, 255, 255, 1), rgba(255, 255, 255, 0) 100%),
+    radial-gradient(circle at 31% 22%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.55) 10%, rgba(255, 255, 255, 0) 30%),
+    linear-gradient(174deg, rgba(255, 255, 255, 0) 43%, rgba(255, 255, 255, 0.5) 48.5%, rgba(78, 84, 112, 0.3) 55%, rgba(255, 255, 255, 0) 67%),
+    radial-gradient(circle at 87% 83%, rgba(var(--pl-blue), 0.9), rgba(var(--pl-blue), 0) 40%),
+    radial-gradient(circle at 80% 36%, rgba(var(--pl-lavender), 0.55), rgba(var(--pl-lavender), 0) 42%),
+    radial-gradient(circle at 17% 74%, rgba(var(--pl-pink), 0.6), rgba(var(--pl-pink), 0) 42%),
+    radial-gradient(ellipse 72% 28% at 50% 106%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 70%),
+    radial-gradient(circle at 46% 40%, #f4f5f9 0%, #d6d9e3 36%, #a5aabb 70%, #727892 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.95),
+    inset 9px 0 18px -10px rgba(255, 255, 255, 0.6),
+    inset -10px 0 20px -12px rgba(46, 52, 82, 0.4),
+    inset 0 -13px 26px rgba(52, 58, 88, 0.36),
+    0 26px 44px -18px rgba(24, 28, 54, 0.5),
+    0 4px 10px -4px rgba(24, 28, 54, 0.3);
+}
+/* Reflections inside the metal: a slow turn of coloured light. The layer is itself a circle, so turning
+   it never shows a corner where Safari does not clip an animated layer to the rounded edge. */
+.proyectos-platino .pl-orb::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: -1;
+  background: conic-gradient(from 0deg, rgba(var(--pl-lavender), 0) 0deg, rgba(var(--pl-lavender), 0.85) 45deg, rgba(var(--pl-blue), 0.75) 90deg, rgba(255, 255, 255, 0) 140deg, rgba(var(--pl-pink), 0.8) 220deg, rgba(255, 255, 255, 0.7) 260deg, rgba(var(--pl-lavender), 0) 320deg);
+  animation: pl-turn 13s linear infinite;
+  mix-blend-mode: overlay;
+}
+.proyectos-platino .pl-orb::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.2px;
+  background: conic-gradient(from 210deg, rgba(255, 255, 255, 1), rgba(var(--pl-lavender), 0.95), rgba(var(--pl-blue), 0.95), rgba(255, 255, 255, 0.95), rgba(var(--pl-pink), 0.95), rgba(255, 255, 255, 1));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+.proyectos-platino .pl-orb > * { position: relative; z-index: 1; }
+/* Small orbs in lists stay still: only the orbs that carry the screen turn their light. */
+.proyectos-platino .pl-quieto .pl-orb::before { animation: none; }
+
+/* The project's central orb on its map: larger presence and two slow rings of light. */
+.proyectos-platino .pl-orb-hero {
+  box-shadow:
+    inset 0 3px 4px rgba(255, 255, 255, 1),
+    inset 12px 0 24px -12px rgba(255, 255, 255, 0.7),
+    inset -14px 0 26px -14px rgba(46, 52, 82, 0.5),
+    inset 0 -20px 34px rgba(52, 58, 88, 0.42),
+    0 40px 64px -24px rgba(24, 28, 54, 0.6),
+    0 6px 14px -6px rgba(24, 28, 54, 0.35);
+}
+.proyectos-platino .pl-orb-hero::before { animation-duration: 18s; }
+.proyectos-platino .pl-hero { position: relative; display: grid; place-items: center; }
+.proyectos-platino .pl-halo {
+  position: absolute;
+  inset: -10%;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 0 0 1px rgba(var(--pl-lavender), 0.4), 0 0 38px 4px rgba(var(--pl-lavender), 0.35), inset 0 0 30px rgba(var(--pl-blue), 0.2);
+  opacity: 0.55;
+  transform: scale(1.1);
+  animation: pl-halo 6s ease-out infinite;
+  pointer-events: none;
+}
+.proyectos-platino .pl-halo[data-i='2'] { animation-delay: 3s; }
+
+/* A pearl node: one area of the map, same material at a smaller scale. */
+.proyectos-platino .pl-node {
+  position: relative;
+  border-radius: 9999px;
+  background:
+    radial-gradient(ellipse 18% 12% at 31% 20%, rgba(255, 255, 255, 1), rgba(255, 255, 255, 0) 100%),
+    radial-gradient(circle at 32% 24%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 46%),
+    linear-gradient(174deg, rgba(255, 255, 255, 0) 46%, rgba(255, 255, 255, 0.4) 51%, rgba(78, 84, 112, 0.2) 57%, rgba(255, 255, 255, 0) 68%),
+    radial-gradient(circle at 84% 82%, rgba(var(--pl-blue), 0.8), rgba(var(--pl-blue), 0) 46%),
+    radial-gradient(circle at 16% 74%, rgba(var(--pl-lavender), 0.75), rgba(var(--pl-lavender), 0) 50%),
+    radial-gradient(circle at 82% 30%, rgba(var(--pl-pink), 0.55), rgba(var(--pl-pink), 0) 46%),
+    radial-gradient(ellipse 70% 28% at 50% 106%, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0) 70%),
+    radial-gradient(circle at 46% 42%, #fbfbfd 0%, #e0e2ea 52%, #b4b9c9 100%);
+  box-shadow: inset 0 1.5px 2px rgba(255, 255, 255, 0.95), inset 0 -7px 14px rgba(70, 76, 104, 0.26), 0 14px 26px -14px rgba(30, 34, 60, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.95);
+  transition: box-shadow 0.3s ease;
+}
+.proyectos-platino .pl-node[data-on='true'] {
+  box-shadow: inset 0 1.5px 2px rgba(255, 255, 255, 0.95), inset 0 -7px 14px rgba(70, 76, 104, 0.26), 0 14px 32px -12px rgba(58, 130, 246, 0.55), 0 0 0 1.5px rgba(58, 130, 246, 0.6), 0 0 22px 2px rgba(var(--pl-blue), 0.6);
+}
+
+@keyframes pl-turn { to { transform: rotate(360deg); } }
+@keyframes pl-halo { 0% { transform: scale(0.92); opacity: 0; } 22% { opacity: 0.75; } 100% { transform: scale(1.5); opacity: 0; } }
+
+/* ── The map's lines of light (MapView): drawn once from the project to each area ── */
+.proyectos-platino .pl-line-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: pl-draw 0.6s ease-out forwards;
+}
+@keyframes pl-draw { to { stroke-dashoffset: 0; } }
+
+/* ── Sequential appearance (visual/Aparicion.tsx): a small rise, ease-out ── */
+.proyectos-platino .pl-in {
+  animation: pl-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes pl-in { from { opacity: 0; transform: translateY(8px); } }
+.proyectos-platino .pl-in.pl-orb-enter { animation-name: pl-orb-in; animation-duration: 0.55s; }
+@keyframes pl-orb-in { from { opacity: 0; transform: scale(0.88); } }
+
+/* Changing screen: the new one comes in with the same small rise (ProjectsApp). */
+.proyectos-platino .pl-screen { animation: pl-in 0.28s ease-out backwards; }
+
+/* Opening a section: its content comes in piece by piece, briefly, only when the person opens it. */
+.proyectos-platino details[data-anim='true'] > .pl-open > * {
+  animation: pl-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.proyectos-platino details[data-anim='true'] > .pl-open > :nth-child(2) { animation-delay: 60ms; }
+.proyectos-platino details[data-anim='true'] > .pl-open > :nth-child(3) { animation-delay: 120ms; }
+.proyectos-platino details[data-anim='true'] > .pl-open > :nth-child(n + 4) { animation-delay: 180ms; }
+
+/* ── Orb Experience (visual/Orbe.tsx): the main forward action of the reading card ──
+   The block (words and orb) is one link: keyboard, focus ring and screen readers see an ordinary link.
+   The words come first in the markup and are shown under the orb (column-reverse). */
+.proyectos-platino .orbe {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px 14px;
+  border-radius: 32px;
+  text-align: center;
+  font-size: 17px;
+  line-height: 1.3;
+  font-weight: 500;
+  color: var(--ink);
+  text-wrap: balance;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.proyectos-platino .orbe:focus-visible { outline: 2px solid var(--color-electric); outline-offset: 4px; }
+.proyectos-platino .orbe-cuerpo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  transition: transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.proyectos-platino .orbe:active .orbe-cuerpo { transform: scale(0.92); transition: transform 0.07s ease-out; }
+.proyectos-platino .orbe-esfera {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: #2c3350;
+  animation: orbe-respira 4.8s ease-in-out infinite;
+}
+.proyectos-platino .orbe-halo {
+  position: absolute;
+  inset: -22%;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(var(--pl-lavender), 0.7) 0%, rgba(var(--pl-blue), 0.45) 38%, rgba(var(--pl-pink), 0.18) 58%, rgba(255, 255, 255, 0) 72%);
+  opacity: 0.35;
+  animation: orbe-halo 4.8s ease-in-out infinite;
+  pointer-events: none;
+}
+.proyectos-platino .orbe:hover .orbe-halo,
+.proyectos-platino .orbe:active .orbe-halo { opacity: 0.85; }
+@keyframes orbe-respira { 0%, 100% { scale: 1; filter: brightness(1); } 50% { scale: 1.035; filter: brightness(1.05); } }
+@keyframes orbe-halo { 0%, 100% { scale: 0.94; } 50% { scale: 1.06; } }
+
+/* ── Reduced movement: the same composition, still ── */
+:root[data-motion='reducido'] .proyectos-platino .pl-orb::before,
+:root[data-motion='reducido'] .proyectos-platino .pl-halo,
+:root[data-motion='reducido'] .proyectos-platino .pl-in,
+:root[data-motion='reducido'] .proyectos-platino .pl-screen,
+:root[data-motion='reducido'] .proyectos-platino .pl-line-draw,
+:root[data-motion='reducido'] .proyectos-platino details[data-anim='true'] > .pl-open > *,
+:root[data-motion='reducido'] .proyectos-platino .orbe-esfera,
+:root[data-motion='reducido'] .proyectos-platino .orbe-halo { animation: none !important; }
+:root[data-motion='reducido'] .proyectos-platino .pl-line-draw { stroke-dashoffset: 0; }
+:root[data-motion='reducido'] .proyectos-platino .pl-halo[data-i='2'] { display: none; }
+:root[data-motion='reducido'] .proyectos-platino .orbe-cuerpo { transform: none !important; transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .proyectos-platino .pl-orb::before,
+  .proyectos-platino .pl-halo,
+  .proyectos-platino .pl-in,
+  .proyectos-platino .pl-screen,
+  .proyectos-platino .pl-line-draw,
+  .proyectos-platino details[data-anim='true'] > .pl-open > *,
+  .proyectos-platino .orbe-esfera,
+  .proyectos-platino .orbe-halo { animation: none !important; }
+  .proyectos-platino .pl-line-draw { stroke-dashoffset: 0; }
+  .proyectos-platino .pl-halo[data-i='2'] { display: none; }
+  .proyectos-platino .orbe-cuerpo { transform: none !important; transition: none; }
+}

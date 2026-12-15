@@ -39,6 +39,16 @@ try {
   // P90-1 · The read-only orientation layer IS part of ELYUM's PROYECTOS (its screens, not its demonstration data).
   check('production: ELYUM has the P90-1 map, reading card and proposed period', ['Mapa del proyecto', 'Qué necesito resolver ahora', 'Periodo propuesto'].every((m) => pFiles.some((f) => readFileSync(join(prod, 'assets', f), 'utf8').includes(m))))
 
+  // P90-1B · IBM Plex Sans + Mono travel with the build (six local WOFF2 files), referenced from ELYUM's own
+  // CSS, never from an external font service.
+  const assets = readdirSync(join(prod, 'assets'))
+  const plex = assets.filter((f) => /^ibm-plex-(sans|mono)-latin-[456]00-normal.*\.woff2$/.test(f))
+  check('production: the six IBM Plex WOFF2 files are emitted locally', plex.length === 6, plex.join(', '))
+  const css = assets.filter((f) => f.endsWith('.css')).map((f) => readFileSync(join(prod, 'assets', f), 'utf8')).join('\n')
+  check('production: the CSS points to those local font files', plex.every((f) => css.includes(f)))
+  check('production: no external font service in CSS or HTML', !/fonts\.(googleapis|gstatic)\.com|https?:\/\/[^)"']*\.woff2/.test(css + readFileSync(join(prod, 'index.html'), 'utf8')))
+  check('production: ELYUM has the P90-1B platinum layer', css.includes('proyectos-platino') && pFiles.some((f) => readFileSync(join(prod, 'assets', f), 'utf8').includes('proyectos-platino')))
+
   const prev = build('preview')
   check('preview: the test page exists', existsSync(join(prev, 'proyectos.html')))
   check('preview: the E1 demonstration page exists', existsSync(join(prev, 'demo-e1.html')))

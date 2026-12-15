@@ -11,8 +11,15 @@ import { fieldProvenance, objectiveProvenance, taskReadingOf, type FieldProvenan
 import { Fold, OriginLegend, OriginTag, Question, Said } from './OrientationParts'
 import type { DossierField } from '../import/plan'
 import { taskDetail } from './view'
+import { GAP, Sequence, Step } from './visual/Aparicion'
+import { OrbLink } from './visual/Orbe'
 
 /**
+ * P90-1B · Visual layer from the approved prototype (e8c771b, TaskPage): the card appears in the order it is
+ * read (title → qué debo hacer → para qué sirve → qué resolver → the action, 0,14 s apart, once per visit,
+ * touchable from the first moment, nothing with reduced movement), and its main action is an orb. Same texts,
+ * same sources, same links as P90-1.
+ *
  * P90-1 · FICHA DE LECTURA of one task, in three levels: orientation (in view), «Comprender» and
  * «Trazabilidad» (closed). Read-only: it has no controls and writes nothing. Whatever is decided
  * is decided on the task's own screen (#/tarea/<id>), which stays as it was.
@@ -35,7 +42,7 @@ function shortCause(c: Cause): string {
 
 function Action({ href, children, testId }: { href: string; children: ReactNode; testId: string }) {
   return (
-    <a href={href} data-testid={testId} className="hit inline-flex min-h-11 items-center gap-1.5 self-start rounded-full border border-[color-mix(in_srgb,var(--color-electric)_35%,transparent)] px-4 text-[14px] text-electric active:bg-[var(--line)]">
+    <a href={href} data-testid={testId} className="hit pl-pill inline-flex min-h-12 items-center gap-1.5 self-start rounded-full border border-[rgba(255,255,255,0.85)] bg-[linear-gradient(180deg,rgba(255,255,255,0.85),rgba(236,238,245,0.7))] px-5 text-[16px] font-medium text-ink shadow-[inset_0_1px_0_#fff,0_8px_18px_-12px_rgba(30,34,60,0.4),0_0_0_1px_rgba(120,128,156,0.14)] active:scale-[0.985]">
       {children}
       <svg aria-hidden viewBox="0 0 16 16" className="size-4 shrink-0">
         <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -48,7 +55,7 @@ function TaskLink({ t }: { t: Task }) {
   return (
     <a href={readingHref(t)} className="text-electric underline-offset-2 hover:underline" data-testid="reading-link">
       <Inline text={t.title} />
-      {displayRef(t) && <span className="ml-1.5 font-mono text-[12px] text-ink-3">{displayRef(t)}</span>}
+      {displayRef(t) && <span className="ml-1.5 font-mono text-[14px] text-ink-3">{displayRef(t)}</span>}
     </a>
   )
 }
@@ -70,7 +77,7 @@ function Original({ p, testId = 'reading-original' }: { p: FieldProvenance; test
   if (p.origin !== 'cambiado') return null
   const text = asText(p.original)
   return (
-    <p className="text-[13px] leading-[1.45] text-ink-3" data-testid={testId}>
+    <p className="text-[15px] leading-[1.45] text-ink-3" data-testid={testId}>
       Original del dossier: {text ? <>«<Inline text={text} />»</> : 'vacío (el dossier no lo indicaba)'}
     </p>
   )
@@ -116,9 +123,10 @@ export function ReadingView({ data, taskId }: { data: ProjectsData; taskId: stri
     blocked && r.alternatives.length > 0 ? (
       <div className="flex flex-col gap-2" data-testid="reading-alternatives">
         {r.alternatives.map((g, i) => (
-          <div key={i} className="rounded-[14px] border border-[var(--line)] px-3 py-2.5">
-            <p className="text-[13px] text-ink-3">{r.alternatives.length > 1 ? `Alternativas ${i + 1} · basta con una` : 'Alternativas · basta con una'}</p>
-            <ul className="mt-1 flex flex-col gap-1 text-[14px] leading-[1.45] text-ink-2">
+          <div key={i} className="relative pl-5">
+            <span aria-hidden className="absolute top-1 bottom-1 left-1.5 w-[2px] rounded-full bg-[linear-gradient(180deg,rgba(214,206,240,0.95),rgba(200,216,238,0.95)_50%,rgba(242,218,220,0.8))]" />
+            <p className="pl-mono text-[14px] text-ink-3">{r.alternatives.length > 1 ? `Alternativas ${i + 1} · basta con una` : 'Alternativas · basta con una'}</p>
+            <ul className="mt-1 flex flex-col gap-1 text-[16px] leading-[1.45] text-ink-2">
               {g.map((w, j) => (
                 <li key={j} data-testid="reading-way" data-kind={w.kind}>
                   <WayLine w={w} />
@@ -131,11 +139,11 @@ export function ReadingView({ data, taskId }: { data: ProjectsData; taskId: stri
     ) : null
   const action =
     blocked && r.mustWait.length > 0 ? (
-      <Action href={readingHref(r.mustWait[0])} testId="reading-action">
+      <OrbLink href={readingHref(r.mustWait[0])} testId="reading-action">
         {r.mustWait.length === 1 ? 'Ver la tarea de la que depende' : `Ver la primera de las ${r.mustWait.length} tareas de las que depende`}
-      </Action>
+      </OrbLink>
     ) : r.stage === 'cerrada' ? null : (
-      <Action href={open} testId="reading-action">
+      <OrbLink href={open} testId="reading-action">
         {r.stage === 'por-clasificar'
           ? 'Aclarar su estado en la tarea'
           : r.stage === 'por-verificar'
@@ -145,13 +153,15 @@ export function ReadingView({ data, taskId }: { data: ProjectsData; taskId: stri
               : r.stage === 'bloqueada'
                 ? 'Ver la tarea para decidir'
                 : 'Abrir la tarea'}
-      </Action>
+      </OrbLink>
     )
 
   // Keyed by what it shows: going from one to another starts with every block closed again.
   return (
     <Fragment key={taskId}>
+    <Sequence id={`ficha:${taskId}`} length={0.1 + 4 * GAP}>
       <TopBar back={project ? mapHref(project.id) : '#/'} backLabel={project ? 'Mapa del proyecto' : 'Proyectos'} />
+      <Step at={0}>
       <Title
         kicker={
           <div className="flex items-center gap-2.5">
@@ -160,16 +170,17 @@ export function ReadingView({ data, taskId }: { data: ProjectsData; taskId: stri
           </div>
         }
       >
-        <span className="text-[24px]"><Inline text={t.title} /></span>
+        <span className="text-[28px] leading-[1.15]"><Inline text={t.title} /></span>
       </Title>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <StageChip stage={r.stage} />
         <OriginTag origin="calculo" />
       </div>
+      </Step>
       <OriginLegend />
 
       <Card className="mt-2 px-4 py-5" testId="reading-orientation">
-        <Question q="Qué debo hacer" testId="reading-do">
+        <Question q="Qué debo hacer" testId="reading-do" at={0.1}>
           {deliverable && (
             <Said origin={pv('deliverable').origin} testId="reading-deliverable">Lo que tiene que quedar: <Inline text={deliverable} /></Said>
           )}
@@ -180,9 +191,9 @@ export function ReadingView({ data, taskId }: { data: ProjectsData; taskId: stri
           )}
         </Question>
 
-        <Question q="Para qué sirve" testId="reading-why">
+        <Question q="Para qué sirve" testId="reading-why" at={0.1 + GAP}>
           {project && (
-            <p className="text-[15px] leading-[1.5] text-ink" data-testid="reading-context">
+            <p className="text-[17px] leading-[1.5] text-ink" data-testid="reading-context">
               {area ? <>Forma parte del área «<Inline text={area} />» de </> : <>Forma parte de </>}«<Inline text={project.name} />».
             </p>
           )}
@@ -197,14 +208,18 @@ export function ReadingView({ data, taskId }: { data: ProjectsData; taskId: stri
           )}
         </Question>
 
-        <Question q="Qué necesito resolver ahora" testId="reading-resolve">
+        <Question q="Qué necesito resolver ahora" testId="reading-resolve" at={0.1 + 2 * GAP}>
           <Said origin="calculo">
             <span className="font-medium">{STAGE_LABEL[r.stage]}.</span>{' '}
             {r.causes.length ? r.causes.map((c) => shortCause(c)).join(' ') : `${STAGE_HINT[r.stage]}.`}
           </Said>
           {alternatives}
-          {action}
         </Question>
+        {action && (
+          <Step at={0.1 + 3 * GAP} className="mt-6">
+            {action}
+          </Step>
+        )}
       </Card>
 
       <Fold testId="reading-understand" title="Comprender" hint="Cuándo se da por hecha y qué permite después">
@@ -272,11 +287,11 @@ export function ReadingView({ data, taskId }: { data: ProjectsData; taskId: stri
                 const st = d.blockers.requirements.find((x) => x.requirement.id === req.id)
                 return (
                   <Card key={req.id} className="px-4 py-3" testId="reading-requirement">
-                    <p className="text-[15px] leading-[1.45] text-ink">«<Inline text={req.literal} />»</p>
-                    <p className="mt-1 text-[12.5px] text-ink-3" data-testid="reading-mode">
+                    <p className="text-[16px] leading-[1.45] text-ink">«<Inline text={req.literal} />»</p>
+                    <p className="mt-1 text-[15px] text-ink-3" data-testid="reading-mode">
                       {req.mode === 'alguna' ? 'Basta con una' : 'Hacen falta todas'} · {REQUIREMENT_STATE_LABEL[st?.state ?? 'cumplido'].toLowerCase()}
                     </p>
-                    <ul className="mt-2 flex flex-col gap-1 text-[14px] text-ink-2">
+                    <ul className="mt-2 flex flex-col gap-1 text-[16px] text-ink-2">
                       {req.options.map((o, i) => {
                         if (o.kind === 'condicion')
                           return (
@@ -292,7 +307,7 @@ export function ReadingView({ data, taskId }: { data: ProjectsData; taskId: stri
                 )
               })}
               {t.dependsOn.length > 0 && (
-                <Card className="px-4 py-3 text-[14px] text-ink-2">
+                <Card className="px-4 py-3 text-[16px] text-ink-2">
                   Depende también de:{' '}
                   {t.dependsOn.map((id, i) => {
                     const task = data.tasks.find((x) => x.id === id)
@@ -337,8 +352,9 @@ export function ReadingView({ data, taskId }: { data: ProjectsData; taskId: stri
 
       <div className="mt-8 flex flex-col gap-2">
         <Action href={open} testId="reading-open-task">Abrir la tarea completa</Action>
-        <p className="px-1 text-[12.5px] leading-[1.45] text-ink-3">Esta ficha solo explica. Lo que decidas, lo decides en la tarea, como siempre.</p>
+        <p className="px-1 text-[15px] leading-[1.45] text-ink-3">Esta ficha solo explica. Lo que decidas, lo decides en la tarea, como siempre.</p>
       </div>
+    </Sequence>
     </Fragment>
   )
 }

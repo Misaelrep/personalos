@@ -154,14 +154,29 @@ export function proposeStrategy(data: ProjectsData, hoursPerWeek: number): Sprin
       actions.push({ id: `${d.id}-${x.t.id}`, pillarId: d.id, taskId: x.t.id, month: MONTHS[month].key, from: 'ia', reason: x.reason })
     })
   }
+  return { ...proposeDirection(data), actions, hoursPerWeek }
+}
+
+/**
+ * The direction only: north star and three pillars with their monthly results, and NO action. The actions
+ * and their months need the person's weekly hours, so they are proposed (`proposeStrategy`) only after the
+ * person answers that question; until then `hoursPerWeek` is 0, never an assumed figure.
+ */
+export function proposeDirection(data: ProjectsData): Sprint {
   return {
     status: 'borrador',
     northStar: suggestNorthStars(data)[0],
     northStarFrom: 'ia',
     pillars: DRAFTS.map((d) => ({ id: d.id, name: d.name, from: 'ia', results: { dic: d.results[0], ene: d.results[1], feb: d.results[2] } })),
-    actions,
-    hoursPerWeek,
+    actions: [],
+    hoursPerWeek: 0,
   }
+}
+
+/** The invented projects a pillar draws from, as the simulated proposal defines it (not from its actions). */
+export function pillarSources(data: ProjectsData, pillarId: string): string[] {
+  const d = DRAFTS.find((x) => x.id === pillarId)
+  return (d?.from ?? []).map((f) => data.projects.find((p) => p.name === f.project)?.id).filter((x): x is string => !!x)
 }
 
 /** Open tasks a pillar could add, best first, from any project. */

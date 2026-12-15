@@ -1,6 +1,6 @@
-import { blockersOf, indexTasks, isClosed } from '../../domain/derive'
+import { blockersOf, indexTasks, isClosed, type RequirementState } from '../../domain/derive'
 import type { ProjectsData, Task } from '../../domain/types'
-import { causeText, explain, waitersOf, type Cause } from '../attention'
+import { blockSummary, causeText, explain, waitersOf, type BlockSummary, type Cause } from '../attention'
 import { PERIOD, PERIOD_MONTHS, daysBetween } from '../orientacion'
 import { stageOf, type Stage } from '../view'
 
@@ -169,17 +169,40 @@ export interface PlannedNeed {
   causes: Cause[]
 }
 
-/** A task outside the sprint that a planned action needs. `alguna`: one of the alternatives is enough. */
+/** One way out of an «alguna» requirement, as written: another task or a condition, with its state. */
+export type DepOption =
+  | { kind: 'tarea'; task: Task; state: RequirementState; inPlan: boolean }
+  | { kind: 'condicion'; literal: string; state: RequirementState; index: number }
+  | { kind: 'desconocida'; id: string; state: RequirementState }
+
+/**
+ * A dependency RECORD: something outside the sprint that one planned action needs. Several records can
+ * affect the same action, so records and actions are always counted apart (`affectedActions`).
+ *  - `todas`: a task the action cannot do without: a dependency, an option of a «todas» requirement, or
+ *    the only way left of an «alguna» (the others marked as not met).
+ *  - `alguna`: an alternative with more than one way still open. `options` keeps the WHOLE group as
+ *    written, tasks and conditions, so a task there is one way out and never shown as indispensable:
+ *    confirming one of its conditions is enough.
+ */
 export interface OutsideDep {
   key: string
   mode: 'todas' | 'alguna'
+  /** The tasks outside the sprint in this record (for `alguna`, the ways that are tasks). */
   tasks: Task[]
+  /** The requirement's whole group of ways, with their state (empty for a plain dependency). */
+  options: DepOption[]
+  /** The requirement as written, and its id (absent for a plain dependency). */
+  literal?: string
+  requirementId?: string
   forTask: Task
   month: Month
   pillarId: string
   /** The person chose to keep it outside: still listed, as an accepted reserve. */
   kept: boolean
 }
+
+/** Distinct planned actions affected by some records (one action can have several). */
+export const affectedActions = (deps: OutsideDep[]) => new Set(deps.map((d) => d.forTask.id)).size
 
 export interface PlanGap {
   month: Month
@@ -233,21 +256,35 @@ export function reviewPlan(data: ProjectsData, sp: Sprint, opts: { hoursOk: bool
       const est = ex.causes.filter((c) => c.kind === 'estado')
       if (est.length) unclear.push({ ...base, causes: est })
 
-      // Dependencies outside the sprint, read from the requirements themselves so that
-      // a mandatory one and a set of alternatives are never confused.
+      // Dependencies outside the sprint, read from the requirements themselves so that a mandatory one and
+      // a set of alternatives are never confused, and no way out of an alternative is lost (F10-01).
       const b = blockersOf(data, t, index)
-      const add = (mode: OutsideDep['mode'], tasks: Task[]) => {
-        const key = `${t.id}>${tasks.map((x) => x.id).join('|')}`
-        if (!outside.some((o) => o.key === key)) outside.push({ key, mode, tasks, forTask: t, month: a.month, pillarId: a.pillarId, kept: opts.kept.includes(key) })
+      const add = (mode: OutsideDep['mode'], tasks: Task[], extra: Partial<OutsideDep> = {}) => {
+        const key = `${t.id}>${extra.requirementId ?? ''}>${tasks.map((x) => x.id).join('|')}`
+        if (!outside.some((o) => o.key === key)) outside.push({ key, mode, tasks, options: [], forTask: t, month: a.month, pillarId: a.pillarId, kept: opts.kept.includes(key), ...extra })
       }
-      for (const w of b.waiting) if (!inPlan.has(w.id) && !isClosed(data, w)) add('todas', [w])
+      const outsideOpen = (x: Task) => !inPlan.has(x.id) && !isClosed(data, x)
+      for (const w of b.waiting) if (outsideOpen(w)) add('todas', [w])
       for (const r of b.requirements) {
-        const open = r.options.filter((o) => o.state !== 'cumplido' && o.state !== 'no-cumplido' && o.task).map((o) => o.task!)
-        if (r.requirement.mode === 'alguna' && r.options.length > 1) {
-          if (open.some((x) => inPlan.has(x.id)) || r.state === 'cumplido') continue
-          const out = open.filter((x) => !isClosed(data, x))
-          if (out.length) add('alguna', out)
-        } else for (const x of open) if (!inPlan.has(x.id) && !isClosed(data, x) && !b.waiting.includes(x)) add('todas', [x])
+        const group: DepOption[] = r.options.map((o, i) =>
+          o.option.kind === 'condicion'
+            ? { kind: 'condicion', literal: o.option.literal, state: o.state, index: i }
+            : o.task
+              ? { kind: 'tarea', task: o.task, state: o.state, inPlan: inPlan.has(o.task.id) }
+              : { kind: 'desconocida', id: o.option.taskId.replace(/^src:/, ''), state: o.state },
+        )
+        const extra = { options: group, literal: r.requirement.literal, requirementId: r.requirement.id }
+        const open = group.filter((o) => o.state !== 'cumplido')
+        if (r.requirement.mode === 'alguna') {
+          // A way already in the sprint covers it; a way marked as not met is no longer a way out.
+          if (group.some((o) => o.kind === 'tarea' && o.inPlan && o.state !== 'no-cumplido')) continue
+          const viable = open.filter((o) => o.state !== 'no-cumplido')
+          const out = viable.flatMap((o) => (o.kind === 'tarea' && outsideOpen(o.task) ? [o.task] : []))
+          if (!out.length) continue
+          if (viable.length > 1) add('alguna', out, extra)
+          else if (!b.waiting.includes(out[0])) add('todas', out, extra)
+        } else
+          for (const o of open) if (o.kind === 'tarea' && o.state !== 'no-cumplido' && outsideOpen(o.task) && !b.waiting.includes(o.task)) add('todas', [o.task], extra)
       }
     }
 
@@ -256,22 +293,31 @@ export function reviewPlan(data: ProjectsData, sp: Sprint, opts: { hoursOk: bool
 
 /** One category of «Qué conviene revisar», only when it applies to the current data. */
 export interface Category {
-  id: 'horas' | 'plan' | 'decisiones' | 'fuera' | 'estados'
+  id: 'horas' | 'plan' | 'decisiones' | 'fuera' | 'alternativas' | 'estados'
   title: string
   severity: Severity
+  /** Records listed in the category (for the two dependency categories: dependency records). */
   count: number
+  /** For the dependency categories: distinct planned actions those records affect. */
+  actions?: number
 }
 
 export function categoriesOf(r: Review): Category[] {
   const out: Category[] = []
   if (r.gaps.length) out.push({ id: 'plan', title: 'El plan no llega a algún resultado', severity: 'corregir', count: r.gaps.length })
-  const pending = r.outside.filter((o) => !o.kept).length
-  if (r.outside.length) out.push({ id: 'fuera', title: 'Dependencias indispensables fuera del sprint', severity: pending ? 'corregir' : 'informativa', count: r.outside.length })
+  const must = r.outside.filter((o) => o.mode === 'todas')
+  if (must.length) out.push({ id: 'fuera', title: 'Dependencias indispensables fuera del sprint', severity: must.some((o) => !o.kept) ? 'corregir' : 'informativa', count: must.length, actions: affectedActions(must) })
+  const alt = r.outside.filter((o) => o.mode === 'alguna')
+  if (alt.length) out.push({ id: 'alternativas', title: 'Alternativas fuera del sprint: basta con una', severity: alt.some((o) => !o.kept) ? 'decision' : 'informativa', count: alt.length, actions: affectedActions(alt) })
   if (r.decisions.length) out.push({ id: 'decisiones', title: 'Decisiones o condiciones pendientes', severity: 'decision', count: r.decisions.length })
   if (r.unclear.length) out.push({ id: 'estados', title: 'Información cuyo estado no está aclarado', severity: 'decision', count: r.unclear.length })
   if (!r.hoursConfirmed) out.push({ id: 'horas', title: 'Disponibilidad todavía sin confirmar', severity: 'informativa', count: 1 })
   return out
 }
+
+/** «5 dependencias · 4 acciones»: records and the distinct actions they affect, never mixed. */
+export const recordsText = (records: number, actions: number, noun = 'dependencia') =>
+  `${records === 1 ? `1 ${noun}` : `${records} ${noun}s`} · ${actions === 1 ? '1 acción' : `${actions} acciones`}`
 
 /** The specific reasons of a planned action, in the engine's words. */
 export const needText = (n: PlannedNeed) => n.causes.map(causeText).join(' ')
@@ -288,8 +334,12 @@ export function monthOrientation(r: Review, month: Month, pillars: number): stri
   const mc = r.check.months.find((m) => m.month === month)!
   const waiting = mc.results.filter((x) => /^Necesita antes/.test(x.note ?? '')).length
   if (waiting) parts.push(`${waiting === pillars ? `Los ${pillars}` : `${waiting} de ${pillars}`} ${waiting === 1 ? 'resultado necesita' : 'resultados necesitan'} antes alguna decisión tuya.`)
-  const out = r.outside.filter((o) => o.month === month && !o.kept).length
-  if (out) parts.push(out === 1 ? 'Una acción espera una tarea que no está en el sprint.' : `${out} acciones esperan tareas que no están en el sprint.`)
+  // Distinct actions, not dependency records: one action can wait for several tasks.
+  const here = r.outside.filter((o) => o.month === month && !o.kept)
+  const must = affectedActions(here.filter((o) => o.mode === 'todas'))
+  if (must) parts.push(must === 1 ? 'Una acción espera una tarea indispensable que no está en el sprint.' : `${must} acciones esperan tareas indispensables que no están en el sprint.`)
+  const alt = affectedActions(here.filter((o) => o.mode === 'alguna'))
+  if (alt) parts.push(alt === 1 ? 'Una acción tiene alternativas fuera del sprint: basta con una.' : `${alt} acciones tienen alternativas fuera del sprint: basta con una en cada una.`)
   if (!parts.length) return 'Cada resultado tiene al menos una acción que puedes hacer o revisar.'
   return `${parts.join(' ')} Abre un resultado para ver qué le falta.`
 }
@@ -333,6 +383,15 @@ export interface Focus {
   item?: PlannedTask
   month: Month
   rule: string
+  /** For a blocked item: what really blocks it (other tasks, a condition, or several), never assumed (F10-02). */
+  block?: BlockSummary
+}
+
+/** What blocks an action, said from its real cause: other tasks only, a condition or discarded work, or several. */
+const BLOCK_RULE: Record<BlockSummary, string> = {
+  tareas: 'espera a otras tareas: resuelve antes lo que espera.',
+  condiciones: 'la frena una condición que no se cumple o algo que se descartó, no otra tarea: ábrela para decidir.',
+  varias: 'no puede avanzar todavía, y no por una sola causa: ábrela para ver qué la frena.',
 }
 
 const DECIDE = new Set<Stage>(['por-clasificar', 'por-verificar'])
@@ -354,8 +413,13 @@ export function focusNow(data: ProjectsData, s: Sprint, today: string): Focus {
     pick('hacer', open.find((p) => p.stage === 'lista'), `Es la primera acción de ${label} que se puede hacer ya.`) ??
     pick('visto-bueno', open.find((p) => p.stage === 'en-aprobacion'), `Ninguna acción de ${label} se puede hacer ya; esta solo espera tu visto bueno.`) ??
     pick('decidir', open.find((p) => DECIDE.has(p.stage)), `Ninguna acción de ${label} se puede hacer ya. Esta es la primera que necesita una decisión tuya.`) ??
-    pick('esperar', open[0], `Todas las acciones de ${label} esperan a otras tareas. Esta es la primera; resuelve antes lo que espera.`) ?? { kind: 'nada', month, rule: `Todas las acciones de ${label} están terminadas.` }
+    blocked(open[0]) ?? { kind: 'nada', month, rule: `Todas las acciones de ${label} están terminadas.` }
   )
+  function blocked(item: PlannedTask | undefined): Focus | undefined {
+    if (!item) return undefined
+    const block = blockSummary([explain(data, item.task).causes]) ?? 'varias'
+    return { kind: 'esperar', item, month, block, rule: `Ninguna acción de ${label} se puede hacer ya ni depende solo de una decisión tuya. Esta es la primera en el orden del plan y ${BLOCK_RULE[block]} ${noPriority}` }
+  }
 }
 
 /** The person approves (in the demonstration: a simulated approval, in memory). */

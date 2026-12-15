@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { setCondition } from '../../domain/ops'
 import { changeStatus } from '../../domain/operations'
 import type { Task } from '../../domain/types'
 import { STAGE_LABEL } from '../../ui/labels'
@@ -7,6 +8,7 @@ import { stageOf } from '../../ui/view'
 import {
   KIND_LABEL,
   MONTHS,
+  affectedActions,
   approve,
   categoriesOf,
   daysUntil,
@@ -19,6 +21,7 @@ import {
   needs,
   planned,
   projectsOfPillar,
+  recordsText,
   reviewPlan,
   type Category,
   type Focus,
@@ -53,7 +56,7 @@ import {
 } from '../../ui/sprint/piezas'
 import { GAP, Sequence, useReveal } from '../../ui/visual/Aparicion'
 import { OrbButton, PillarNode, StarOrb } from '../../ui/visual/Orbe'
-import { candidatesFor, grokReview, proposeStrategy, PURPOSE, suggestNorthStars, TONE_LABEL, WHY } from './ia'
+import { candidatesFor, grokReview, pillarSources, proposeDirection, proposeStrategy, PURPOSE, suggestNorthStars, TONE_LABEL, WHY } from './ia'
 import { freshBoceto, useDemo, type Boceto } from './estado'
 
 /**
@@ -83,7 +86,8 @@ const mapHref = (id: string) => `#/mapa/${encodeURIComponent(id)}`
 const today = () => localToday()
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })
 
-const emptySprint = (): Sprint => ({ status: 'borrador', northStar: '', northStarFrom: 'tuya', pillars: [], actions: [], hoursPerWeek: 6 })
+/** No hours until the person answers: 0 is «not asked yet», never an assumed figure. */
+const emptySprint = (): Sprint => ({ status: 'borrador', northStar: '', northStarFrom: 'tuya', pillars: [], actions: [], hoursPerWeek: 0 })
 
 function useSprint() {
   const { s, set, ctx } = useDemo()
@@ -174,11 +178,12 @@ export function Scene({ n }: { n: number }) {
   useEffect(() => {
     if (approved) return
     draft((x) => ({ ...x, scene: k, reached: Math.max(x.reached, k) }))
-    // A scene past the first opened directly gets the proposal it needs, with the person's own words if any.
+    // A scene past the first opened directly gets the direction it needs (north star and pillars, no action:
+    // actions wait for the hours question), with the person's own words if any.
     if (k >= 2 && !(s.sprint?.pillars.length ?? 0))
       set((st) => {
         const mine = st.boceto.intent.trim()
-        const base = proposeStrategy(st.data, st.sprint?.hoursPerWeek ?? 6)
+        const base = proposeDirection(st.data)
         return { ...st, sprint: mine ? { ...base, northStar: mine, northStarFrom: 'tuya' } : base }
       })
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -246,7 +251,7 @@ function Descubrir() {
   const mine = b.intent.trim()
   const next = () => {
     set((st) => {
-      const base = st.sprint?.pillars.length ? st.sprint : proposeStrategy(st.data, st.sprint?.hoursPerWeek ?? 6)
+      const base = st.sprint?.pillars.length ? st.sprint : proposeDirection(st.data)
       const words = st.boceto.intent.trim()
       const sprint: Sprint = words
         ? { ...base, northStar: words, northStarFrom: 'tuya' }
@@ -395,7 +400,8 @@ function TresPilares() {
       </div>
       <ol className="mt-6" data-testid="pillar-paths">
         {sp.pillars.map((p, i) => {
-          const projects = projectsOfPillar(s.data, sp, p.id)
+          // Before the hours question there are no actions: the projects are the ones the pillar draws from.
+          const projects = b.hoursOk ? projectsOfPillar(s.data, sp, p.id) : pillarSources(s.data, p.id)
           const acts = sp.actions.filter((a) => a.pillarId === p.id).length
           const isOpen = open === p.id
           const purpose = b.purposes[p.id] ?? PURPOSE[p.id] ?? ''
@@ -433,8 +439,14 @@ function TresPilares() {
                               </li>
                             ))}
                           </ol>
-                          <p className="mt-3 text-[15px] leading-[1.5] text-ink-3">
-                            <span className="tabular">{acts}</span> {acts === 1 ? 'acción propuesta' : 'acciones propuestas'}. Se ordenan por meses en la escena siguiente.
+                          <p className="mt-3 text-[15px] leading-[1.5] text-ink-3" data-testid="pillar-actions-note">
+                            {b.hoursOk ? (
+                              <>
+                                <span className="tabular">{acts}</span> {acts === 1 ? 'acción propuesta' : 'acciones propuestas'}, ordenadas por meses en la escena siguiente.
+                              </>
+                            ) : (
+                              'Todavía no hay acciones. En la escena siguiente te pregunto cuánto tiempo tienes cada semana y solo entonces se proponen y se reparten por meses.'
+                            )}
                           </p>
                         </div>
                       )}
@@ -533,9 +545,10 @@ const WORK_CHOICES = [
 ]
 
 /**
- * The one fact the plan needs and does not have: weekly availability. Asked once, in the scene where the
- * months are laid out; the same hours apply to the three months. Until it is answered the plan keeps an
- * explicit, editable assumption, never presented as confirmed.
+ * The one fact the plan needs and does not have: weekly availability. Asked ONCE, before any action is
+ * proposed or distributed over the months (point 5 of the audit of 5d3b4af): until it is answered there are
+ * no actions, no hours per month and no assumed figure. The same hours apply to the three months. Later
+ * the person can change it from «Cambiar», never asked again.
  */
 function HoursPicker({ onDone }: { onDone?: () => void }) {
   const { s, sp, b, patch, draft, notify } = useSprint()
@@ -549,14 +562,16 @@ function HoursPicker({ onDone }: { onDone?: () => void }) {
     setOther(false)
     onDone?.()
   }
+  const first = !b.hoursOk
   const reshape = (h: number) => {
     patch((x) => ({ ...proposeStrategy(s.data, h), northStar: x.northStar, northStarFrom: x.northStarFrom, pillars: x.pillars }))
-    draft((x) => ({ ...x, hoursOk: true }))
-    notify(`Recalculado con ${h} h por semana en los tres meses.`, here)
+    draft((x) => ({ ...x, hoursOk: true, month: 'dic' }))
+    notify(first ? `Con ${h} h por semana, la IA simulada propone las acciones y las reparte en los tres meses. Revísalas mes a mes.` : `Recalculado con ${h} h por semana en los tres meses.`, here)
     done()
   }
   const answer = (h: number) => {
-    if (h === sp.hoursPerWeek) {
+    if (first) reshape(h)
+    else if (h === sp.hoursPerWeek) {
       draft((x) => ({ ...x, hoursOk: true }))
       notify(`Confirmado: ${h} h por semana.`, here)
       done()
@@ -568,7 +583,9 @@ function HoursPicker({ onDone }: { onDone?: () => void }) {
   return (
     <section className="surface mt-4 rounded-[22px] px-4 py-4" data-testid="hours-question">
       <p className="text-[17px] leading-[1.45] text-ink">¿Cuánto tiempo quieres dedicar a estos proyectos cada semana?</p>
-      <p className="mt-1 text-[15px] leading-[1.45] text-ink-3">Se aplica igual a diciembre, enero y febrero.</p>
+      <p className="mt-1 text-[15px] leading-[1.45] text-ink-3">
+        {first ? 'Te lo pregunto una sola vez, antes de proponer acciones: con tu respuesta se reparten en diciembre, enero y febrero.' : 'Se aplica igual a diciembre, enero y febrero.'}
+      </p>
       <div className="mt-3 grid grid-cols-3 gap-2">
         {[3, 6, 10].map((h) => (
           <button key={h} type="button" aria-pressed={b.hoursOk && h === sp.hoursPerWeek} className={`${chip} ${b.hoursOk && h === sp.hoursPerWeek ? 'ring-2 ring-[var(--color-electric)]' : ''}`} onClick={() => answer(h)} data-testid="hours-choice">
@@ -627,50 +644,103 @@ function HoursPicker({ onDone }: { onDone?: () => void }) {
 
 /** The availability, said once: an assumption until answered, then the person's figure. */
 function HoursLine({ review, onChange }: { review: Review; onChange: () => void }) {
-  const { sp, b } = useSprint()
+  const { sp } = useSprint()
   const unest = review.loads.reduce((a, l) => a + l.unestimated, 0)
   return (
-    <p className="mt-3 text-[16px] leading-[1.5] text-ink-2" data-testid="hours-line" data-assumed={b.hoursOk ? 'false' : 'true'}>
-      {b.hoursOk ? `Con ${sp.hoursPerWeek} h por semana, las mismas en los tres meses.` : `Calculado con un supuesto de ${sp.hoursPerWeek} h por semana, sin confirmar.`}
+    <p className="mt-3 text-[16px] leading-[1.5] text-ink-2" data-testid="hours-line" data-assumed="false">
+      {`Con ${sp.hoursPerWeek} h por semana, las mismas en los tres meses.`}
       {unest > 0 && ` ${unest === 1 ? 'Una acción no tiene' : `${unest} acciones no tienen`} estimación: no la cuento.`}
-      <LocalTag />
-      {b.hoursOk && (
-        <>
-          {' '}
-          <button type="button" className="hit inline-flex min-h-11 items-center text-[16px] text-electric underline underline-offset-4" onClick={onChange} data-testid="hours-change">
-            Cambiar
-          </button>
-        </>
-      )}
+      <LocalTag />{' '}
+      <button type="button" className="hit inline-flex min-h-11 items-center text-[16px] text-electric underline underline-offset-4" onClick={onChange} data-testid="hours-change">
+        Cambiar
+      </button>
     </p>
   )
 }
 
-/** A task outside the sprint that a planned action needs: mandatory or one of several alternatives. Never added on its own. */
+const WAY_STATE: Record<string, string> = {
+  pendiente: 'sin confirmar',
+  'por-verificar': 'por comprobar',
+  'no-cumplido': 'marcada como no cumplida',
+  cumplido: 'confirmada',
+}
+
+/**
+ * Something outside the sprint that a planned action needs (F10-01). A mandatory task says so. An «alguna»
+ * shows its WHOLE group as written: every way out, tasks and conditions, with its state. A task there is
+ * one way and never presented as indispensable; confirming a condition of the group is enough, and in this
+ * demonstration that can be tried in memory. Nothing is ever added to the sprint on its own.
+ */
 function OutsideRow({ dep }: { dep: OutsideDep }) {
-  const { s, patch, draft } = useSprint()
+  const { s, set, ctx, patch, draft } = useSprint()
   const month = MONTHS.find((m) => m.key === dep.month)!.label.toLowerCase()
   const include = (t: Task) => patch((x) => ({ ...x, actions: [...x.actions, { id: `${dep.pillarId}-${t.id}`, pillarId: dep.pillarId, taskId: t.id, month: dep.month, from: 'tuya' }] }))
   const keep = (on: boolean) => draft((x) => ({ ...x, dismissed: on ? [...x.dismissed, dep.key] : x.dismissed.filter((k) => k !== dep.key) }))
+  const here = window.location.hash
+  const confirm = (index: number, literal: string) =>
+    set((st) => ({
+      ...st,
+      data: setCondition(st.data, dep.forTask.id, dep.requirementId!, index, 'cumplida', ctx()),
+      notice: `Confirmada «${literal}» solo en la memoria de esta demostración. «${dep.forTask.title}» ya no espera a ninguna tarea por ese requisito.`,
+      noticeAt: here,
+    }))
+  const taskState = (t: Task) => {
+    const why = needs(s.data, t)
+    const k = kindOf(stageOfTask(s.data, t))
+    return `${STAGE_LABEL[stageOfTask(s.data, t)]}.${why ? ` ${why}` : ''}${k !== 'ejecutable' ? ' Incluirla no la desbloquea.' : ''}`
+  }
+  const alt = dep.mode === 'alguna'
   return (
     <div className="pl-outside mt-2 rounded-[18px] border border-[rgba(135,82,0,0.28)] bg-[#fbf3e4] px-3 py-3" data-testid="outside-dep" data-mode={dep.mode}>
       <p className="text-[16px] leading-[1.45] text-ink">
-        {dep.mode === 'todas' ? <>Necesita «{dep.tasks[0].title}», que no está en el sprint.</> : <>Necesita una de estas, y ninguna está en el sprint: {dep.tasks.map((t) => `«${t.title}»`).join(' o ')}.</>}
+        {alt ? <>Le basta con una de estas vías, y ninguna está en el sprint ni se ha cumplido:</> : <>Necesita «{dep.tasks[0].title}», que no está en el sprint.</>}
       </p>
       <p className="pl-warn mt-1 text-[15px] font-medium text-[#5f3a00]" data-testid="outside-mode">
-        {dep.mode === 'todas' ? 'Requisito obligatorio' : 'Alternativas: basta con una'}
+        {alt ? 'Alternativas: basta con una' : 'Requisito obligatorio'}
       </p>
-      {dep.tasks.map((t) => {
-        const why = needs(s.data, t)
-        const stage = kindOf(stageOfTask(s.data, t))
-        return (
-          <p key={t.id} className="mt-1 text-[15px] leading-[1.45] text-ink-2">
-            {dep.tasks.length > 1 && `«${t.title}»: `}
-            {STAGE_LABEL[stageOfTask(s.data, t)]}.{why && ` ${why}`}
-            {stage !== 'ejecutable' && ' Incluirla no la desbloquea.'}
-          </p>
-        )
-      })}
+      {alt ? (
+        <ul className="mt-1" data-testid="outside-ways">
+          {dep.options.map((o, i) => (
+            <li key={i} className="border-t border-[rgba(135,82,0,0.16)] py-2 first:border-t-0" data-testid="outside-way" data-kind={o.kind} data-state={o.state}>
+              {o.kind === 'tarea' ? (
+                <>
+                  <p className="text-[15px] leading-[1.45] text-ink-2">
+                    <span className="font-medium text-ink">Terminar «{o.task.title}»</span>
+                    {o.state === 'no-cumplido' ? ': se descartó, ya no es una vía.' : `: ${taskState(o.task)}`}
+                  </p>
+                  {!dep.kept && o.state !== 'no-cumplido' && o.state !== 'cumplido' && !o.inPlan && (
+                    <button type="button" className={`${chip} mt-1`} data-testid="prereq-add" onClick={() => include(o.task)}>
+                      Incluir «{o.task.title}» en {month}
+                    </button>
+                  )}
+                </>
+              ) : o.kind === 'condicion' ? (
+                <>
+                  <p className="text-[15px] leading-[1.45] text-ink-2">
+                    <span className="font-medium text-ink">Que se confirme «{o.literal}»</span>: {WAY_STATE[o.state]}.{o.state !== 'no-cumplido' && ' No es una tarea: basta con confirmarlo.'}
+                  </p>
+                  {o.state !== 'no-cumplido' && o.state !== 'cumplido' && dep.requirementId && (
+                    <button type="button" className={`${chip} mt-1`} data-testid="condition-confirm" onClick={() => confirm(o.index, o.literal)}>
+                      Confirmar «{o.literal}» (solo en esta demostración)
+                    </button>
+                  )}
+                </>
+              ) : (
+                <p className="text-[15px] leading-[1.45] text-ink-2">
+                  <span className="font-medium text-ink">«{o.id}»</span>: no existe en este proyecto.
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-1 text-[15px] leading-[1.45] text-ink-2">{taskState(dep.tasks[0])}</p>
+      )}
+      {dep.literal && (
+        <p className="mt-1 text-[14px] leading-[1.45] text-ink-3" data-testid="outside-literal">
+          Como está escrito: «{dep.literal}»
+        </p>
+      )}
       {dep.kept ? (
         <p className="mt-2 text-[15px] leading-[1.45] text-ink-2" data-testid="outside-kept">
           La mantienes fuera: queda como reserva aceptada.{' '}
@@ -680,13 +750,13 @@ function OutsideRow({ dep }: { dep: OutsideDep }) {
         </p>
       ) : (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          {dep.tasks.map((t) => (
-            <button key={t.id} type="button" className={chip} data-testid="prereq-add" onClick={() => include(t)}>
-              {dep.tasks.length > 1 ? `Incluir «${t.title}»` : `Incluirla en ${month}`}
+          {!alt && (
+            <button type="button" className={chip} data-testid="prereq-add" onClick={() => include(dep.tasks[0])}>
+              Incluirla en {month}
             </button>
-          ))}
+          )}
           <button type="button" className="hit min-h-11 px-2 text-[16px] text-ink-2 underline underline-offset-4" data-testid="prereq-keep" onClick={() => keep(true)}>
-            Mantenerla fuera
+            {alt ? 'Dejarlo fuera' : 'Mantenerla fuera'}
           </button>
         </div>
       )}
@@ -733,7 +803,28 @@ const useReview = () => {
   return reviewPlan(s.data, sp, { hoursOk: b.hoursOk, kept: b.dismissed })
 }
 
+/** Scene 4 before the hours are known: only the question. No months, no hours, no actions yet. */
+function AskHours() {
+  const reveal = useReveal()
+  return (
+    <div data-testid="scene-path" data-hours="pending">
+      <div {...reveal(0)}>
+        <H1>Antes de ordenar los 90 días</H1>
+      </div>
+      <p {...reveal(GAP, 'mt-3 text-[18px] leading-[1.55] text-ink-2')}>Para proponer acciones y repartirlas por meses necesito saber cuánto tiempo tienes. Sin esa cifra no calculo nada.</p>
+      <div {...reveal(GAP * 2)}>
+        <HoursPicker />
+      </div>
+    </div>
+  )
+}
+
 function Camino() {
+  const { b } = useSprint()
+  return b.hoursOk ? <CaminoMeses /> : <AskHours />
+}
+
+function CaminoMeses() {
   const { set, ctx, sp, b, draft } = useSprint()
   const reveal = useReveal()
   const review = useReview()
@@ -750,7 +841,7 @@ function Camino() {
       <div {...reveal(0.3)}>
         <HoursLine review={review} onChange={() => setChanging(true)} />
       </div>
-      {(!b.hoursOk || changing) && (
+      {changing && (
         <div {...reveal(0.36)}>
           <HoursPicker onDone={() => setChanging(false)} />
         </div>
@@ -920,14 +1011,6 @@ function CategoryBody({ c, review, toMonth }: { c: Category; review: Review; toM
   )
   const monthHead = (m: Month) => <p className="mt-4 text-[15px] font-medium text-ink-3 first:mt-3">{label(m)}</p>
 
-  if (c.id === 'horas')
-    return (
-      <>
-        <Explain what={`Calculo con un supuesto de ${sp.hoursPerWeek} h por semana que no has confirmado.`} why="El reparto de los tres meses depende de esa cifra. Con menos tiempo, algún mes no cabría." decide="Responder aquí la pregunta, o aprobar aceptando el supuesto como reserva." />
-        <HoursPicker />
-      </>
-    )
-
   if (c.id === 'plan')
     return (
       <>
@@ -962,16 +1045,24 @@ function CategoryBody({ c, review, toMonth }: { c: Category; review: Review; toM
       </>
     )
 
-  if (c.id === 'fuera') {
-    const alt = review.outside.filter((o) => o.mode === 'alguna').length
+  if (c.id === 'fuera' || c.id === 'alternativas') {
+    const alt = c.id === 'alternativas'
+    const deps = review.outside.filter((o) => o.mode === (alt ? 'alguna' : 'todas'))
+    const n = affectedActions(deps)
+    const tasksOutside = new Set(deps.flatMap((o) => o.tasks.map((t) => t.id))).size
+    const who = n === 1 ? 'Una acción del sprint' : `${n} acciones del sprint`
     return (
       <>
         <Explain
-          what={`${review.outside.length === 1 ? 'Una acción espera' : `${review.outside.length} acciones esperan`} a tareas que no están en el sprint.${alt ? ` En ${alt === 1 ? 'una' : alt} basta con una de varias alternativas.` : ''}`}
-          why="Esas acciones no podrán empezar mientras lo que esperan no se termine. Nada se añade solo al sprint."
-          decide="Incluir la tarea en el mes de la acción, o mantenerla fuera y aceptar que esa acción quizá no llegue."
+          what={
+            alt
+              ? `${who} ${n === 1 ? 'tiene' : 'tienen'} ${deps.length === 1 ? 'un requisito' : `${deps.length} requisitos`} con varias vías, y ninguna está en el sprint ni se ha cumplido. Basta con una vía en cada requisito: terminar una tarea o confirmar una condición.`
+              : `${who} ${n === 1 ? 'depende' : 'dependen'} de tareas que no están en el sprint y sin las que no pueden avanzar: ${recordsText(deps.length, n)}, sobre ${tasksOutside === 1 ? 'una tarea' : `${tasksOutside} tareas distintas`} fuera del sprint.`
+          }
+          why={alt ? 'Ninguna de esas tareas es imprescindible por sí sola: si se confirma una condición del grupo, la acción ya no espera a la tarea.' : 'Esas acciones no podrán empezar mientras lo que necesitan no se termine. Nada se añade solo al sprint.'}
+          decide={alt ? 'Elegir una vía: incluir una de las tareas o confirmar la condición. También puedes dejarlo fuera y aceptarlo como reserva.' : 'Incluir la tarea en el mes de la acción, o mantenerla fuera y aceptar que esa acción quizá no llegue.'}
         />
-        {byMonth(review.outside).map((g) => (
+        {byMonth(deps).map((g) => (
           <div key={g.month}>
             {monthHead(g.month)}
             {g.items.map((o) => (
@@ -1065,12 +1156,30 @@ function CategoryBody({ c, review, toMonth }: { c: Category; review: Review; toM
 }
 
 function Revisar() {
+  const { b } = useSprint()
+  if (!b.hoursOk)
+    return (
+      <div data-testid="scene-review" data-hours="pending">
+        <H1>Todavía no hay nada que revisar</H1>
+        <p className="mt-3 text-[18px] leading-[1.55] text-ink-2">Las acciones y su reparto por meses se proponen cuando me dices cuánto tiempo tienes cada semana.</p>
+        <div className="mt-6">
+          <Primary testId="review-ask-hours" onClick={() => go(sceneHref(4))}>
+            Responder cuánto tiempo tengo
+          </Primary>
+        </div>
+      </div>
+    )
+  return <RevisarPlan />
+}
+
+function RevisarPlan() {
   const { set, sp, draft } = useSprint()
   const reveal = useReveal()
   const review = useReview()
   const cats = categoriesOf(review)
   const [open, setOpen] = useState<Category['id'] | null>(() => (cats.some((c) => c.id === openCategory) ? openCategory : null))
-  const [shown, setShown] = useState<Month | null>(null)
+  // «Resultados por mes»: always one month shown, December first.
+  const [shown, setShown] = useState<Month>('dic')
   const [confirming, setConfirming] = useState(false)
   const toggle = (id: Category['id']) => {
     const next = open === id ? null : id
@@ -1082,7 +1191,8 @@ function Revisar() {
     go(sceneHref(4))
   }
   const fix = cats.filter((c) => c.severity === 'corregir')
-  const count = (c: Category) => (c.id === 'horas' ? `${sp.hoursPerWeek} h sin confirmar` : c.id === 'plan' ? (c.count === 1 ? '1 punto' : `${c.count} puntos`) : actionsText(c.count))
+  const count = (c: Category) =>
+    c.id === 'horas' ? `${sp.hoursPerWeek} h sin confirmar` : c.id === 'plan' ? (c.count === 1 ? '1 punto' : `${c.count} puntos`) : c.id === 'fuera' ? recordsText(c.count, c.actions ?? 0) : c.id === 'alternativas' ? recordsText(c.count, c.actions ?? 0, 'requisito') : actionsText(c.count)
   return (
     <div data-testid="scene-review">
       <div {...reveal(0)}>
@@ -1109,35 +1219,44 @@ function Revisar() {
         ))}
       </ol>
 
-      {/* The three months: work and hours at a glance; a tap shows that month's results. */}
-      <div {...reveal(0.3, 'mt-3 grid grid-cols-3 gap-2')} data-testid="summary-months">
-        {review.loads.map((l) => {
-          const on = shown === l.month
-          return (
-            <button key={l.month} type="button" aria-expanded={on} onClick={() => setShown(on ? null : l.month)} className={`hit surface-quiet flex min-h-14 flex-col items-center justify-center rounded-[16px] px-1 py-2 ${on ? 'ring-2 ring-[var(--color-electric)]' : ''}`} data-testid="summary-month">
-              <span className="text-[15px] font-semibold text-ink">{MONTHS.find((x) => x.key === l.month)!.short}</span>
-              <span className={`tabular text-[15px] ${l.known > l.capacity ? 'pl-warn text-[#5f3a00]' : 'text-ink-2'}`}>{hours(l.known)}</span>
-              <span className="tabular text-[14px] text-ink-3">de {hours(l.capacity)}</span>
-            </button>
-          )
-        })}
-      </div>
-      {shown ? (
-        <ol className="mt-2" data-testid="summary-month-results">
-          {sp.pillars.map((p, i) => (
-            <li key={p.id} className="flex items-start gap-2.5 py-1.5">
-              <span className="pl-node grid size-6 shrink-0 place-items-center text-[14px] font-semibold text-[#2c3350]" aria-hidden>
-                {i + 1}
-              </span>
-              <span className="text-[17px] leading-[1.4] text-ink">{p.results[shown]}</span>
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <p {...reveal(0.34, 'mt-1 text-[14px] text-ink-3')}>
-          {review.hoursConfirmed ? 'Trabajo estimado y horas por mes.' : 'Trabajo estimado y horas por mes, con el supuesto sin confirmar.'} Toca un mes para ver sus resultados.
+      {/* Resultados por mes: pick a month, see what each pillar should leave by its end, with its work and hours. */}
+      <section {...reveal(0.3, 'mt-5')} data-testid="summary-by-month">
+        <h2 className="text-[15px] font-medium text-ink-3" id="summary-by-month-title">
+          Resultados por mes
+        </h2>
+        <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-labelledby="summary-by-month-title" data-testid="summary-months">
+          {review.loads.map((l) => {
+            const on = shown === l.month
+            return (
+              <button key={l.month} type="button" aria-pressed={on} onClick={() => setShown(l.month)} className={`hit surface-quiet flex min-h-14 flex-col items-center justify-center rounded-[16px] px-1 py-2 ${on ? 'ring-2 ring-[var(--color-electric)]' : ''}`} data-testid="summary-month" data-month={l.month}>
+                <span className="text-[15px] font-semibold text-ink">{MONTHS.find((x) => x.key === l.month)!.short}</span>
+                <span className={`tabular text-[15px] ${l.known > l.capacity ? 'pl-warn text-[#5f3a00]' : 'text-ink-2'}`}>{hours(l.known)}</span>
+                <span className="tabular text-[14px] text-ink-3">de {hours(l.capacity)}</span>
+              </button>
+            )
+          })}
+        </div>
+        <p className="mt-2 text-[15px] font-medium text-ink" data-testid="summary-month-label">
+          Al final de {MONTHS.find((x) => x.key === shown)!.label.toLowerCase()}
         </p>
-      )}
+        <ol className="mt-1" data-testid="summary-month-results" data-month={shown}>
+          {sp.pillars.map((p, i) => {
+            const n = review.check.months.find((m) => m.month === shown)!.results.find((r) => r.pillarId === p.id)?.items.length ?? 0
+            return (
+              <li key={p.id} className="flex items-start gap-2.5 py-1.5">
+                <span className="pl-node grid size-6 shrink-0 place-items-center text-[14px] font-semibold text-[#2c3350]" aria-hidden>
+                  {i + 1}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[17px] leading-[1.4] text-ink">{p.results[shown]}</span>
+                  <span className={`block text-[14px] ${n ? 'text-ink-3' : 'pl-warn text-[#5f3a00]'}`}>{n ? actionsText(n) : 'Sin acciones'}</span>
+                </span>
+              </li>
+            )
+          })}
+        </ol>
+        <p className="mt-1 text-[14px] text-ink-3">Trabajo estimado y horas de cada mes, con tus {sp.hoursPerWeek} h por semana.</p>
+      </section>
 
       {/* One review, by kind of problem. Each category opens on its own; nothing is hidden or dropped. */}
       <section {...reveal(0.42, 'mt-6')} data-testid="review">
@@ -1176,12 +1295,17 @@ function Revisar() {
         )}
       </section>
 
-      {/* The approval is explicit and says which pending reserves it accepts. Here it is simulated. */}
+      {/* The approval is explicit and says which pending reserves it accepts. Here it is simulated, said before pressing. */}
       <section {...reveal(0.5, 'mt-6')} data-testid="approval">
         {!confirming ? (
-          <Primary testId="approve-start" onClick={() => setConfirming(true)}>
-            Aprobar mi sprint (simulado)
-          </Primary>
+          <>
+            <p className="surface-quiet mb-3 rounded-[18px] px-4 py-2.5 text-[15px] leading-[1.45] text-ink-2" data-testid="approve-simulated-before">
+              <span className="font-medium text-ink">Aprobación simulada.</span> En esta demostración aprobar no crea ningún sprint en ELYUM, no guarda nada y desaparece al recargar.
+            </p>
+            <Primary testId="approve-start" onClick={() => setConfirming(true)}>
+              Aprobar mi sprint (simulado)
+            </Primary>
+          </>
         ) : (
           <div className="surface rounded-[22px] px-4 py-4" data-testid="approve-confirm">
             {cats.length ? (
@@ -1222,7 +1346,7 @@ function Revisar() {
                   go('#/sprint')
                 }}
               >
-                {cats.length ? 'Sí, aprobar con estas reservas' : 'Sí, aprobar mi sprint'}
+                {cats.length ? 'Sí, aprobar con estas reservas (simulado)' : 'Sí, aprobar mi sprint (simulado)'}
               </Primary>
               <Secondary testId="approve-cancel" onClick={() => setConfirming(false)}>
                 Todavía no
@@ -1285,7 +1409,7 @@ const FOCUS_ORB: Record<Focus['kind'], string> = {
   'visto-bueno': 'Dar mi visto bueno',
   decidir: 'Tomar esta decisión',
   preparar: 'Tomar esta decisión',
-  esperar: 'Ver qué espera',
+  esperar: 'Ver qué la frena',
   empieza: 'Ver esta acción',
   nada: 'Ver el plan completo',
 }

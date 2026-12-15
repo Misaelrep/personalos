@@ -49,6 +49,9 @@ try {
   check('production: no external font service in CSS or HTML', !/fonts\.(googleapis|gstatic)\.com|https?:\/\/[^)"']*\.woff2/.test(css + readFileSync(join(prod, 'index.html'), 'utf8')))
   check('production: ELYUM has the P90-1B platinum layer', css.includes('proyectos-platino') && pFiles.some((f) => readFileSync(join(prod, 'assets', f), 'utf8').includes('proyectos-platino')))
 
+  // Silver Flow · the liquid metal is ELYUM's shared background: its shader is in what ELYUM loads.
+  check('production: ELYUM carries the shared liquid-metal background', pFiles.some((f) => readFileSync(join(prod, 'assets', f), 'utf8').includes('uDeep')) && css.includes('atmo-metal'))
+
   const prev = build('preview')
   check('preview: the test page exists', existsSync(join(prev, 'proyectos.html')))
   check('preview: the E1 demonstration page exists', existsSync(join(prev, 'demo-e1.html')))

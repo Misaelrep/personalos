@@ -14,7 +14,7 @@ import { operationalTarget } from './restoreTarget'
 import { ReviewView } from './ReviewView'
 import { useProjects } from './useProjects'
 import { WriteProvider } from './write'
-import { PlatinoScreen, platinoClass } from './visual/Platino'
+import { PlatinoFondo, PlatinoScreen, platinoClass } from './visual/Platino'
 
 /**
  * P4a · PROYECTOS on its test page (proyectos.html), outside the app's
@@ -236,10 +236,7 @@ export function ProjectsApp({ embedded = false, test }: { embedded?: boolean; te
   return (
     <WriteProvider p={p}>
     <div className={`${platinoClass} relative min-h-dvh`}>
-      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-[var(--color-soft)]">
-        <div className="absolute -top-[30vmax] -right-[25vmax] size-[80vmax] rounded-full bg-[radial-gradient(closest-side,rgba(216,231,250,0.9),transparent)]" />
-        <div className="absolute top-[40vh] -left-[35vmax] size-[70vmax] rounded-full bg-[radial-gradient(closest-side,rgba(234,242,255,0.95),transparent)]" />
-      </div>
+      <PlatinoFondo />
       <div className="mx-auto w-full max-w-[560px] px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))]">
         {inner}
         <p className="mt-12 text-center font-mono text-[10.5px] text-ink-4" data-testid="build">

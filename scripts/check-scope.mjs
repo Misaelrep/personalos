@@ -61,6 +61,11 @@ const ALLOWED = {
     'src/features/projects/ui/parts.tsx',
     'src/features/projects/demo/p90.tsx',
     'e2e/projects/check-build.mjs',
+    // Silver Flow as ELYUM's shared background (Misael widened the scope, 15 dic 2026): the shared
+    // atmosphere only, never the logic of HOY, SEMANA, FOCUS or APRENDER.
+    'src/atmosphere/Atmosphere.tsx',
+    'src/atmosphere/MetalLiquido.tsx',
+    'src/atmosphere/metal.css',
     ...SHARED,
   ],
 }

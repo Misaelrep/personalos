@@ -3,9 +3,9 @@
  * Everything hangs from `.proyectos-platino`, the root of the PROYECTOS section: HOY, SEMANA, FOCUS and
  * APRENDER keep their own letters and surfaces.
  *
- * Not ported in this first version (a visual-review decision, not yet approved): the liquid-metal
- * background (metal-liquido.tsx, `.pl-ambient`) and the white text halo that only made sense over it.
- * The section keeps ELYUM's atmosphere behind it; only surfaces, cards, letters, orbs and the map change.
+ * The liquid-metal background (Silver Flow, prototype metal-liquido.tsx) is not here: it is ELYUM's shared
+ * background now (src/atmosphere/MetalLiquido.tsx), behind every section. The surfaces of this file float
+ * over it; the effect is never repeated inside a card.
  *
  * Movement: only transform and opacity, so Safari composes it on the GPU. With reduced movement
  * (the system setting or ELYUM's own level, `:root[data-motion='reducido']`) everything is still.

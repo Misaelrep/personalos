@@ -11,7 +11,7 @@ import { parseRoute } from '../ui/ProjectsApp'
 import { ReadingView } from '../ui/ReadingView'
 import { TaskView } from '../ui/TaskView'
 import { demoP90 } from './p90-data'
-import { PlatinoScreen, platinoClass } from '../ui/visual/Platino'
+import { PlatinoFondo, PlatinoScreen, platinoClass } from '../ui/visual/Platino'
 
 /**
  * P90-1 · Demonstration page (demo-p90.html), built for Vercel previews only (vite.config.ts), never for
@@ -57,10 +57,7 @@ function Demo() {
   )
   return (
     <div className={`${platinoClass} relative min-h-dvh`}>
-      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-[var(--color-soft)]">
-        <div className="absolute -top-[30vmax] -right-[25vmax] size-[80vmax] rounded-full bg-[radial-gradient(closest-side,rgba(216,231,250,0.9),transparent)]" />
-        <div className="absolute top-[40vh] -left-[35vmax] size-[70vmax] rounded-full bg-[radial-gradient(closest-side,rgba(234,242,255,0.95),transparent)]" />
-      </div>
+      <PlatinoFondo />
       <div className="mx-auto w-full max-w-[560px] px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))]">
         <div className="pt-1 pb-2" data-testid="demo-banner">
           <span className="text-[11px] tracking-[0.08em] text-ink-4 uppercase">Demostración P90-1B · proyectos inventados · no se guarda nada</span>

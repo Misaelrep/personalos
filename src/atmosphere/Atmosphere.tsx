@@ -2,6 +2,7 @@ import { m } from 'framer-motion'
 import { useEffect } from 'react'
 import { useMotion } from '../motion/MotionLevel'
 import { EASE } from '../motion/tokens'
+import { MetalLiquido } from './MetalLiquido'
 import { Particles, type ParticleMode } from './Particles'
 import { PRESETS, type AtmosphereKey, type AtmospherePreset } from './presets'
 
@@ -36,7 +37,7 @@ export function Atmosphere({
   gather = false,
 }: AtmosphereProps) {
   const p = typeof preset === 'string' ? PRESETS[preset] : preset
-  const { ambient } = useMotion()
+  const { ambient, level } = useMotion()
 
   useEffect(() => {
     const root = document.documentElement
@@ -56,6 +57,8 @@ export function Atmosphere({
 
   return (
     <div aria-hidden className="atmo" data-ambient={ambient ? 'on' : 'off'} data-scene={scene} data-gather={gather}>
+      {/* Silver Flow: the liquid metal under everything; still unless movement is «completo». */}
+      <MetalLiquido tone={p.tone} base={p.base} still={level !== 'completo'} />
       <m.div
         className="atmo-halos"
         initial={false}

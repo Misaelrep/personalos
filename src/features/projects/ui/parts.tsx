@@ -13,7 +13,7 @@ export function TopBar({ back, backLabel = 'Volver', right }: { back?: string; b
   return (
     <div className="flex h-12 items-center justify-between">
       {back !== undefined ? (
-        <a href={back} className="hit -ml-2 inline-flex h-10 items-center gap-1.5 rounded-full px-2 text-[14px] text-ink-3 hover:text-ink">
+        <a href={back} className="hit pl-back -ml-2 inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-[15px] text-ink-3 hover:text-ink">
           <svg aria-hidden viewBox="0 0 16 16" className="size-4">
             <path d="M10 3.5 5.5 8 10 12.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
@@ -32,7 +32,7 @@ export function Title({ kicker, children, sub }: { kicker?: ReactNode; children:
     <header className="pb-6 pt-2">
       {kicker && <div className="mb-3">{kicker}</div>}
       <h1 className="font-display text-[30px] leading-[1.08] font-medium tracking-[-0.02em] text-ink display-reflection">{children}</h1>
-      {sub && <p className="mt-3 text-[15px] leading-[1.5] text-ink-2">{sub}</p>}
+      {sub && <p className="mt-3 text-[16px] leading-[1.5] text-ink-2">{sub}</p>}
     </header>
   )
 }
@@ -68,19 +68,19 @@ export function Empty({ children }: { children: ReactNode }) {
 const STAGE_TONE: Record<Stage, string> = {
   lista: 'text-electric bg-[color-mix(in_srgb,var(--color-electric)_10%,transparent)]',
   'por-verificar': 'text-[#6d4fd8] bg-[color-mix(in_srgb,var(--color-violet)_14%,transparent)]',
-  bloqueada: 'text-[#b5531a] bg-[color-mix(in_srgb,var(--color-aurora)_14%,transparent)]',
+  bloqueada: 'text-[#8f3e0f] bg-[color-mix(in_srgb,var(--color-aurora)_14%,transparent)]',
   'por-clasificar': 'text-ink-3 border border-dashed border-[color-mix(in_srgb,var(--ink-3)_45%,transparent)]',
   'en-aprobacion': 'text-ink bg-[var(--line)]',
   cerrada: 'text-ink-4 bg-[var(--line)]',
 }
 
 export function StageChip({ stage }: { stage: Stage }) {
-  return <span className={`inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11.5px] font-medium tracking-[0.02em] whitespace-nowrap ${STAGE_TONE[stage]}`} title={STAGE_LABEL[stage]}>{STAGE_CHIP[stage]}</span>
+  return <span className={`pl-mono inline-flex min-h-6 shrink-0 items-center rounded-full px-2.5 py-0.5 text-[14px] leading-[1.2] font-medium whitespace-nowrap ${STAGE_TONE[stage]}`} data-stage={stage} title={STAGE_LABEL[stage]}>{STAGE_CHIP[stage]}</span>
 }
 
 export function Chip({ children, tone = 'plain' }: { children: ReactNode; tone?: 'plain' | 'muted' | 'warn' }) {
   const t = tone === 'warn' ? 'text-[#b5531a] bg-[color-mix(in_srgb,var(--color-aurora)_14%,transparent)]' : tone === 'muted' ? 'text-ink-3 bg-[var(--line)]' : 'text-ink-2 border border-[var(--line)]'
-  return <span className={`inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11.5px] tracking-[0.02em] whitespace-nowrap ${t}`}>{children}</span>
+  return <span className={`pl-mono inline-flex min-h-6 shrink-0 items-center rounded-full px-2.5 py-0.5 text-[14px] leading-[1.2] whitespace-nowrap ${t}`}>{children}</span>
 }
 
 /** A key/value row: the value is the literal, or an explicit «sin asignar». */
@@ -88,8 +88,8 @@ export function Field({ label, children, missing }: { label: string; children?: 
   const has = children !== undefined && children !== null && children !== ''
   return (
     <div className="flex flex-col gap-1 border-b border-[var(--line)] py-3 last:border-b-0">
-      <span className="text-[12px] tracking-[0.04em] text-ink-3">{label}</span>
-      <span className={`text-[15px] leading-[1.45] ${has ? 'text-ink' : 'text-ink-4 italic'}`}>{has ? children : (missing ?? 'Sin dato')}</span>
+      <span className="pl-mono text-[14px] tracking-[0.02em] text-ink-3">{label}</span>
+      <span className={`text-[16px] leading-[1.45] ${has ? 'text-ink' : 'text-ink-3 italic'}`}>{has ? children : (missing ?? 'Sin dato')}</span>
     </div>
   )
 }
@@ -122,4 +122,4 @@ export function RowLink({ href, children, testId }: { href: string; children: Re
   )
 }
 
-export const Mono = ({ children }: { children: ReactNode }) => <span className="font-mono text-[12.5px] tracking-[0] text-ink-3">{children}</span>
+export const Mono = ({ children }: { children: ReactNode }) => <span className="font-mono text-[14px] tracking-[0] text-ink-3">{children}</span>

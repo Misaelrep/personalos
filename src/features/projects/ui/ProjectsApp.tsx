@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { isStandalone } from '../../../pwa/standalone'
 import { ExportView } from './ExportView'
 import { ImportView, type SyntheticDossier } from './ImportView'
@@ -14,6 +14,8 @@ import { operationalTarget } from './restoreTarget'
 import { ReviewView } from './ReviewView'
 import { useProjects } from './useProjects'
 import { WriteProvider } from './write'
+import { SprintLectura } from './sprint/Lectura'
+import { PlatinoFondo, PlatinoScreen, platinoClass } from './visual/Platino'
 
 /**
  * P4a · PROYECTOS on its test page (proyectos.html), outside the app's
@@ -25,6 +27,7 @@ import { WriteProvider } from './write'
  *   #/tarea/<id>       TAREA
  *   #/mapa/<id>        MAPA DEL PROYECTO (P90-1, solo lectura)
  *   #/ficha/<id>       FICHA DE LECTURA de una tarea (P90-1, solo lectura)
+ *   #/sprint  #/sprint/1…5   DISEÑO DEL SPRINT DE 90 DÍAS (P90-1B, solo lectura: «Por definir»)
  *   #/importar  #/exportar  #/prueba-iphone
  *   #/semana           REVISIÓN SEMANAL (P4b)
  *   #/nuevo-proyecto   NUEVO PROYECTO (P4b)
@@ -38,6 +41,7 @@ type Route =
   | { kind: 'tarea'; id: string }
   | { kind: 'mapa'; id: string }
   | { kind: 'ficha'; id: string }
+  | { kind: 'sprint'; n: number }
   | { kind: 'importar' }
   | { kind: 'exportar' }
   | { kind: 'prueba' }
@@ -52,6 +56,8 @@ export function parseRoute(hash: string): Route {
   if (a === 'tarea' && b) return { kind: 'tarea', id: decodeURIComponent(b) }
   if (a === 'mapa' && b) return { kind: 'mapa', id: decodeURIComponent(b) }
   if (a === 'ficha' && b) return { kind: 'ficha', id: decodeURIComponent(b) }
+  // P90-1B · The 90-day sprint: #/sprint (entry) and #/sprint/1…5 (its scenes).
+  if (a === 'sprint') return { kind: 'sprint', n: Math.max(0, Math.min(5, Number.parseInt(b ?? '0', 10) || 0)) }
   if (a === 'importar') return { kind: 'importar' }
   if (a === 'exportar') return { kind: 'exportar' }
   if (a === 'prueba-iphone') return { kind: 'prueba' }
@@ -62,10 +68,19 @@ export function parseRoute(hash: string): Route {
   return { kind: 'inicio' }
 }
 
+/**
+ * P90-1B · Where each map was left, in this visit only (memory, nothing stored): coming back to a map from
+ * one of its reading cards finds it at the same height, with the same areas open. Every other screen still
+ * starts at the top, as before.
+ */
+const mapScroll = new Map<string, number>()
+
 function useRoute(): Route {
   const [route, setRoute] = useState(() => parseRoute(window.location.hash))
   useEffect(() => {
-    const on = () => {
+    const on = (e: HashChangeEvent) => {
+      const before = parseRoute(new URL(e.oldURL).hash)
+      if (before.kind === 'mapa') mapScroll.set(before.id, window.scrollY)
       setRoute(parseRoute(window.location.hash))
       window.scrollTo({ top: 0 })
     }
@@ -75,13 +90,22 @@ function useRoute(): Route {
   return route
 }
 
+/** Once the map is drawn again, back to where it was left. */
+function useMapReturn(route: Route) {
+  useLayoutEffect(() => {
+    if (route.kind !== 'mapa') return
+    const y = mapScroll.get(route.id)
+    if (y) window.scrollTo({ top: y })
+  }, [route])
+}
+
 function ModePill({ writable, reason }: { writable: boolean; reason?: string }) {
   return (
     <span
       data-testid="mode"
       data-mode={writable ? 'escritura' : 'solo-lectura'}
       title={reason}
-      className={`inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[11.5px] tracking-[0.04em] ${writable ? 'bg-[var(--line)] text-ink-3' : 'bg-[color-mix(in_srgb,var(--color-aurora)_14%,transparent)] text-[#b5531a]'}`}
+      className={`pl-mono inline-flex min-h-7 items-center gap-1.5 rounded-full px-3 py-0.5 text-[14px] leading-[1.2] ${writable ? 'bg-[var(--line)] text-ink-3' : 'bg-[color-mix(in_srgb,var(--color-aurora)_14%,transparent)] text-[#b5531a]'}`}
     >
       <span className={`size-1.5 rounded-full ${writable ? 'bg-[#1f9d6a]' : 'bg-[var(--color-aurora)]'}`} />
       {writable ? 'Escritura protegida' : 'Solo lectura'}
@@ -108,6 +132,7 @@ export interface TestKit {
 export function ProjectsApp({ embedded = false, test }: { embedded?: boolean; test?: TestKit }) {
   const p = useProjects()
   const route = useRoute()
+  useMapReturn(route)
   const s = p.state
   // P2-R1.4 · One destination for Recuperar: the same storage and locks as this PROYECTOS. Refreshes it when done.
   const reload = p.reload
@@ -141,6 +166,7 @@ export function ProjectsApp({ embedded = false, test }: { embedded?: boolean; te
   else if (route.kind === 'tarea') body = <TaskView data={s.data} taskId={route.id} />
   else if (route.kind === 'mapa') body = <MapView data={s.data} projectId={route.id} />
   else if (route.kind === 'ficha') body = <ReadingView data={s.data} taskId={route.id} />
+  else if (route.kind === 'sprint') body = <SprintLectura n={route.n} cycle={s.data.cycle} />
   else if (route.kind === 'semana') body = <ReviewView data={s.data} />
   else if (route.kind === 'nuevo-proyecto') body = <NewProjectView data={s.data} />
   else
@@ -149,24 +175,24 @@ export function ProjectsApp({ embedded = false, test }: { embedded?: boolean; te
         <Overview data={s.data} embedded={embedded} />
         <div className="mt-8 surface-quiet overflow-hidden rounded-[20px]">
           <RowLink href="#/semana" testId="go-review">
-            <p className="text-[15px] text-ink">Revisión semanal</p>
-            <p className="text-[12.5px] text-ink-3">Capacidad, compromisos, encargos y aprobaciones</p>
+            <p className="text-[17px] font-medium text-ink">Revisión semanal</p>
+            <p className="text-[15px] leading-[1.4] text-ink-3">Capacidad, compromisos, encargos y aprobaciones</p>
           </RowLink>
           <RowLink href="#/nuevo-proyecto" testId="go-new-project">
-            <p className="text-[15px] text-ink">Nuevo proyecto</p>
-            <p className="text-[12.5px] text-ink-3">Nombre y objetivo, sin dossier</p>
+            <p className="text-[17px] font-medium text-ink">Nuevo proyecto</p>
+            <p className="text-[15px] leading-[1.4] text-ink-3">Nombre y objetivo, sin dossier</p>
           </RowLink>
           <RowLink href="#/importar" testId="go-import">
-            <p className="text-[15px] text-ink">Importar un dossier</p>
-            <p className="text-[12.5px] text-ink-3">Con vista previa; nada se guarda sin confirmar</p>
+            <p className="text-[17px] font-medium text-ink">Importar un dossier</p>
+            <p className="text-[15px] leading-[1.4] text-ink-3">Con vista previa; nada se guarda sin confirmar</p>
           </RowLink>
           <RowLink href="#/exportar" testId="go-export">
-            <p className="text-[15px] text-ink">Exportar una copia</p>
-            <p className="text-[12.5px] text-ink-3">Generarla y verificarla</p>
+            <p className="text-[17px] font-medium text-ink">Exportar una copia</p>
+            <p className="text-[15px] leading-[1.4] text-ink-3">Generarla y verificarla</p>
           </RowLink>
           <RowLink href="#/recuperar" testId="go-restore">
-            <p className="text-[15px] text-ink">Recuperar desde una copia</p>
-            <p className="text-[12.5px] text-ink-3">Con vista previa; nada se escribe sin confirmar y lo de antes queda guardado</p>
+            <p className="text-[17px] font-medium text-ink">Recuperar desde una copia</p>
+            <p className="text-[15px] leading-[1.4] text-ink-3">Con vista previa; nada se escribe sin confirmar y lo de antes queda guardado</p>
           </RowLink>
           {/* Test tools: on the test page only (its kit), never in ELYUM's menu or build. */}
           {test && !embedded && test.menu}
@@ -177,7 +203,7 @@ export function ProjectsApp({ embedded = false, test }: { embedded?: boolean; te
   const inner = (
     <>
       <div className="flex items-center justify-between gap-3 pt-1 pb-1">
-        <span className="text-[11px] tracking-[0.08em] text-ink-4 uppercase">{embedded || !test ? 'Proyectos' : test.label}</span>
+        <span className="text-[14px] text-ink-3 uppercase">{embedded || !test ? 'Proyectos' : test.label}</span>
         {s?.status === 'listo' && <ModePill writable={s.writable} reason={s.readOnlyReason} />}
       </div>
       {s?.status === 'listo' && !s.writable && route.kind !== 'prueba' && (
@@ -200,14 +226,14 @@ export function ProjectsApp({ embedded = false, test }: { embedded?: boolean; te
           <Banner tone="info">{p.notice}</Banner>
         </div>
       )}
-      {body}
+      <PlatinoScreen screen={window.location.hash || '#/'}>{body}</PlatinoScreen>
     </>
   )
 
   if (embedded)
     return (
       <WriteProvider p={p}>
-        <main className="relative z-10 mx-auto w-full max-w-[560px] px-4 pt-[calc(env(safe-area-inset-top)+16px)] pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pt-12" data-testid="projects-section">
+        <main className={`${platinoClass} relative z-10 mx-auto w-full max-w-[560px] px-4 pt-[calc(env(safe-area-inset-top)+16px)] pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pt-12`} data-testid="projects-section">
           {inner}
         </main>
       </WriteProvider>
@@ -215,11 +241,8 @@ export function ProjectsApp({ embedded = false, test }: { embedded?: boolean; te
 
   return (
     <WriteProvider p={p}>
-    <div className="relative min-h-dvh">
-      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-[var(--color-soft)]">
-        <div className="absolute -top-[30vmax] -right-[25vmax] size-[80vmax] rounded-full bg-[radial-gradient(closest-side,rgba(216,231,250,0.9),transparent)]" />
-        <div className="absolute top-[40vh] -left-[35vmax] size-[70vmax] rounded-full bg-[radial-gradient(closest-side,rgba(234,242,255,0.95),transparent)]" />
-      </div>
+    <div className={`${platinoClass} relative min-h-dvh`}>
+      <PlatinoFondo />
       <div className="mx-auto w-full max-w-[560px] px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))]">
         {inner}
         <p className="mt-12 text-center font-mono text-[10.5px] text-ink-4" data-testid="build">

@@ -7,6 +7,7 @@ import { dateTime, REQUIREMENT_STATE_LABEL, shortHash, STAGE_HINT, STAGE_LABEL }
 import { Card, Empty, Field, Mono, RowLink, Section, StageChip, Title, TopBar } from './parts'
 import { BLOCK_SUMMARY_TEXT, causeText, explain, projectAttention, situationText, waitersOf } from './attention'
 import { mapHref } from './MapView'
+import { ProjectMark } from './visual/Orbe'
 import { projectSummary, STAGES, stageOf } from './view'
 
 /**
@@ -24,7 +25,7 @@ function TaskLine({ t, data, note }: { t: Task; data: ProjectsData; note?: strin
         <div className="min-w-0">
           <Mono>{displayRef(t) ?? 'sin ID'}</Mono>
           <p className="mt-0.5 text-[15px] leading-[1.4] text-ink"><Inline text={t.title} /></p>
-          {note && <p className="mt-1 text-[13px] leading-[1.45] text-ink-3"><Inline text={note} /></p>}
+          {note && <p className="mt-1 text-[15px] leading-[1.45] text-ink-3"><Inline text={note} /></p>}
         </div>
         <StageChip stage={stageOf(data, t)} />
       </div>
@@ -73,7 +74,7 @@ export function ProjectView({ data, projectId }: { data: ProjectsData; projectId
 
       <Card className="px-4 py-3.5" testId="stage-strip">
         <p className="text-[15px] font-medium leading-[1.4] text-ink">{situationText(a)}</p>
-        <p className="mt-1 text-[13px] leading-[1.45] text-ink-3">
+        <p className="mt-1 text-[15px] leading-[1.45] text-ink-3">
           {a.total === 0
             ? 'Puedes crear tareas o importar su dossier.'
             : [
@@ -91,8 +92,16 @@ export function ProjectView({ data, projectId }: { data: ProjectsData; projectId
 
       <div className="mt-2 surface-quiet overflow-hidden rounded-[18px]">
         <RowLink href={mapHref(project.id)} testId="go-map">
-          <p className="text-[15px] text-ink">Mapa del proyecto</p>
-          <p className="text-[12.5px] text-ink-3">Objetivo, resultados y áreas del dossier, con una ficha por tarea</p>
+          {/* P90-1B · The map, announced by the project's small orb. */}
+          <div className="pl-quieto flex items-center gap-3">
+            <span aria-hidden className="pl-orb grid size-11 shrink-0 place-items-center text-[#4b5270]">
+              <ProjectMark className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[17px] font-medium text-ink">Mapa del proyecto</p>
+              <p className="text-[15px] leading-[1.4] text-ink-3">Objetivo, resultados y áreas del dossier, con una ficha por tarea</p>
+            </div>
+          </div>
         </RowLink>
       </div>
 
@@ -109,7 +118,7 @@ export function ProjectView({ data, projectId }: { data: ProjectsData; projectId
                 <p className="text-[15px] leading-[1.4] text-ink">
                   Aclarar qué significa «<Inline text={w.literal} />»
                 </p>
-                <p className="mt-1 text-[13px] leading-[1.45] text-ink-3">
+                <p className="mt-1 text-[15px] leading-[1.45] text-ink-3">
                   {w.tasks.length === 1 ? 'Lo usa 1 tarea' : `Lo usan ${w.tasks.length} tareas`}
                   {w.waiting > 0 && ` · ${w.waiting === 1 ? '1 tarea espera' : `${w.waiting} tareas esperan`} directamente por ellas`}. Se aclara una vez para todas.
                 </p>
@@ -120,7 +129,7 @@ export function ProjectView({ data, projectId }: { data: ProjectsData; projectId
                 <p className="text-[15px] leading-[1.4] text-ink">
                   Comprobar «<Inline text={c.literal} />»
                 </p>
-                <p className="mt-1 text-[13px] leading-[1.45] text-ink-3">
+                <p className="mt-1 text-[15px] leading-[1.45] text-ink-3">
                   {c.tasks.length === 1 ? 'Lo pide 1 tarea' : `Lo piden ${c.tasks.length} tareas`}. Nadie lo ha confirmado todavía.
                 </p>
               </RowLink>
@@ -163,7 +172,7 @@ export function ProjectView({ data, projectId }: { data: ProjectsData; projectId
           <details className="surface-quiet rounded-[18px]" data-testid="project-blocked">
             <summary className="hit flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 select-none [&::-webkit-details-marker]:hidden">
               <span className="text-[14px] leading-[1.45] text-ink-2" data-testid="blocked-summary">{BLOCK_SUMMARY_TEXT[a.blockedBy ?? 'varias']}</span>
-              <span className="shrink-0 text-[13px] text-electric">Ver por qué</span>
+              <span className="shrink-0 text-[15px] text-electric">Ver por qué</span>
             </summary>
             <div className="border-t border-[var(--line)]">
               {cannotMove.map(({ task, ex }) => (
@@ -194,7 +203,7 @@ export function ProjectView({ data, projectId }: { data: ProjectsData; projectId
             {s.milestones.map((m) => (
               <Field key={m.id} label={m.dueLiteral ?? m.due ?? 'Sin fecha'}>
                 <Inline text={m.title} />
-                {m.acceptance.length > 0 && <span className="mt-1 block text-[13px] text-ink-3">{m.acceptance.join(' · ')}</span>}
+                {m.acceptance.length > 0 && <span className="mt-1 block text-[15px] text-ink-3">{m.acceptance.join(' · ')}</span>}
               </Field>
             ))}
           </Card>
@@ -208,12 +217,12 @@ export function ProjectView({ data, projectId }: { data: ProjectsData; projectId
           <details className="surface-quiet rounded-[18px]" data-testid="project-tasks">
             <summary className="hit flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 select-none [&::-webkit-details-marker]:hidden">
               <span className="text-[14px] leading-[1.45] text-ink-2">Con su ID, agrupadas por situación.</span>
-              <span className="shrink-0 text-[13px] text-electric">Ver todas</span>
+              <span className="shrink-0 text-[15px] text-electric">Ver todas</span>
             </summary>
             <div className="flex flex-col gap-5 px-2 pb-3">
               {STAGES.filter((st) => s.stages[st] > 0).map((st) => (
                 <div key={st}>
-                  <p className="mb-2 px-1 text-[13px] text-ink-3">
+                  <p className="mb-2 px-1 text-[15px] text-ink-3">
                     <span className="text-ink-2">{STAGE_LABEL[st]}</span> · {STAGE_HINT[st]}
                   </p>
                   <Card className="overflow-hidden">
@@ -231,8 +240,8 @@ export function ProjectView({ data, projectId }: { data: ProjectsData; projectId
       </Section>
 
       <Section label="Origen">
-        <details className="surface-quiet rounded-[18px] px-4 py-3 text-[14px] text-ink-2">
-          <summary className="cursor-pointer select-none text-ink-2">Dossier · {project.dossier}</summary>
+        <details className="surface-quiet rounded-[18px] px-4 py-1 text-[15px] text-ink-2">
+          <summary className="hit flex min-h-11 cursor-pointer items-center select-none text-ink-2">Dossier · {project.dossier}</summary>
           <div className="mt-2">
             <Field label="Última importación">{s.lastImport ? dateTime(s.lastImport.at) : undefined}</Field>
             <Field label="Huella del archivo">{s.lastImport ? <Mono>{shortHash(s.lastImport.dossierHash)}</Mono> : undefined}</Field>
